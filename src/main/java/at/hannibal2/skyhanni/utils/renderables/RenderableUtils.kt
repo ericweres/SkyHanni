@@ -235,7 +235,7 @@ internal object RenderableUtils {
         enableUniverseScroll: Boolean = true,
         scrollValue: ScrollValue = ScrollValue(),
     ) {
-        add(createBooleanButton(label, enabled, disabled, config, onChange, enableUniverseScroll, scrollValue))
+        add(createBooleanButton(label, enabled, disabled, config, { onChange() }, enableUniverseScroll, scrollValue))
     }
 
     inline fun <T> MutableList<Searchable>.addButton(
@@ -267,15 +267,17 @@ internal object RenderableUtils {
         enableUniverseScroll: Boolean = true,
         scrollValue: ScrollValue = ScrollValue(),
     ) {
-        add(createBooleanButton(label, enabled, disabled, config, onChange, enableUniverseScroll, scrollValue).renderable)
+        add(createBooleanButton(label, enabled, disabled, config, { onChange() }, enableUniverseScroll, scrollValue).renderable)
     }
 
-    private inline fun createBooleanButton(
+    /** Not inline on purpose, like [createButtonNew]: an inlined lambda class here fails in callers of other packages. */
+    @PublishedApi
+    internal fun createBooleanButton(
         label: String,
         enabled: String,
         disabled: String,
         config: KMutableProperty0<Boolean>,
-        crossinline onChange: () -> Unit,
+        onChange: () -> Unit,
         enableUniverseScroll: Boolean,
         scrollValue: ScrollValue,
     ): Searchable {
@@ -357,11 +359,16 @@ internal object RenderableUtils {
         return get(newIndex)
     }
 
-    private inline fun <T> createButtonNew(
+    /**
+     * Not inline on purpose: the click lambdas below would become classes of this file, and inlining them into
+     * callers in other packages makes them fail at runtime with an IllegalAccessError.
+     */
+    @PublishedApi
+    internal fun <T> createButtonNew(
         label: String,
         current: T?,
-        crossinline getName: (T?) -> String,
-        crossinline onChange: (T?) -> Unit,
+        getName: (T?) -> String,
+        onChange: (T?) -> Unit,
         universe: List<T?>,
         enableUniverseScroll: Boolean = true,
         scrollValue: ScrollValue = ScrollValue(),
