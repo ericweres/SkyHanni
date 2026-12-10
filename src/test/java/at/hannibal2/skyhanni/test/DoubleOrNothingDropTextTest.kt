@@ -29,7 +29,7 @@ class DoubleOrNothingDropTextTest {
     @Test
     fun `deleted single item goes to 0x and is crossed out`() {
         assertEquals(
-            "§9§lVERY RARE DROP! §r§7(§81x → §c0x §m§r§m§f§m§r§m§9§mGolden Tooth§r§m§7) §r§b(§r§b+164 Magic Find§r§b)",
+            "§9§lVERY RARE DROP! §r§7(§81x → §c0x §m§r§m§f§m§r§m§9§mGolden Tooth§r§m§r§7) §r§b(§r§b+164 Magic Find§r§b)",
             DoubleOrNothingDropText.rewrite(single, doubled = false),
         )
     }
@@ -37,7 +37,7 @@ class DoubleOrNothingDropTextTest {
     @Test
     fun `deleted stack keeps its old amount`() {
         assertEquals(
-            "§9§lVERY RARE DROP! §r§7(§r§84x → §c0x §m§r§m§9§mHamster Wheel§r§m§7) §r§b(§r§b+164 Magic Find§r§b)",
+            "§9§lVERY RARE DROP! §r§7(§r§84x → §c0x §m§r§m§9§mHamster Wheel§r§m§r§7) §r§b(§r§b+164 Magic Find§r§b)",
             DoubleOrNothingDropText.rewrite(stack, doubled = false),
         )
     }
@@ -69,7 +69,7 @@ class DoubleOrNothingDropTextTest {
     @Test
     fun `deleted result is crossed out with x0`() {
         assertEquals(
-            "§m§5§m⸕ Flawless Citrine Gemstone §r§8x1 → §cx0",
+            "§m§5§m⸕ Flawless Citrine Gemstone§r §r§8x1 → §cx0",
             DoubleOrNothingDropText.result("§5⸕ Flawless Citrine Gemstone", before = 1, after = 0),
         )
     }
@@ -106,7 +106,7 @@ class DoubleOrNothingDropTextTest {
     @Test
     fun `chest reward line keeps its own indent`() {
         assertEquals(
-            "  §m§r§m§f§mEnchanted Book (§r§m§d§mSoul Eater I§r§m§f§m) §r§8x1 → §cx0",
+            "  §m§r§m§f§mEnchanted Book (§r§m§d§mSoul Eater I§r§m§f§m)§r §r§8x1 → §cx0",
             DoubleOrNothingDropText.rewriteSummaryLine("  §r§fEnchanted Book (§r§dSoul Eater I§r§f)", before = 1, after = 0),
         )
     }
@@ -134,7 +134,7 @@ class DoubleOrNothingDropTextTest {
             DoubleOrNothingDropText.rewrite(gemstone, doubled = true),
         )
         assertEquals(
-            "§6§lRARE DROP! §81x → §c0x §m§r§m§5§m☠ Fine Onyx Gemstone §r§b(+150 Magic Find)",
+            "§6§lRARE DROP! §81x → §c0x §m§r§m§5§m☠ Fine Onyx Gemstone§r §r§b(+150 Magic Find)",
             DoubleOrNothingDropText.rewrite(gemstone, doubled = false),
         )
     }

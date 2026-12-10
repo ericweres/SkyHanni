@@ -73,6 +73,6 @@ object DoubleOrNothingDropText {
     // Gemstones may start with a symbol ("☠ Fine Onyx Gemstone") on one side only.
     fun withoutSymbol(name: String) = name.trimStart { !it.isLetterOrDigit() }.trim()
 
-    // A color code ends the strikethrough, so it is set again after each one.
-    private fun String.withStrikethrough() = "§m" + replace(formatCode) { it.value + "§m" }
+    // A color code ends the strikethrough, so it is set again after each one. §r keeps it off the space after the name.
+    private fun String.withStrikethrough() = "§m" + replace(formatCode) { it.value + "§m" } + "§r"
 }
