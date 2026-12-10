@@ -127,7 +127,7 @@ object DoubleOrNothingTracker {
         val allCheap = values.all { it != null && it < config.hideBelowMillions * 1_000_000 }
         val hidden = config.hideRollMessages && allCheap
         if (hidden) event.blockedReason = "double_or_nothing_cheap"
-        if (config.showResults) DoubleOrNothingMessages.onRolls(rolls, hidden)
+        if (config.showResults) DoubleOrNothingMessages.onRolls(rolls)
     }
 
     private fun addDoubled(internalName: NeuInternalName, amount: Int) {

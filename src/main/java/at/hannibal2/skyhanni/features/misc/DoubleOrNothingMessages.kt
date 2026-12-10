@@ -67,19 +67,17 @@ object DoubleOrNothingMessages {
      */
     private val summaryItemPattern by patternGroup.pattern("summary.item", "^ {2,}(?<name>.+?)(?: x(?<amount>[\\d,]+))?$")
 
-    private class Pending(val roll: DoubleOrNothingRoll, val hidden: Boolean)
-
-    private val pending = mutableListOf<Pending>()
+    private val pending = mutableListOf<DoubleOrNothingRoll>()
     private var lastRoll = SimpleTimeMark.farPast()
     private var inSummary = false
 
     // The edit runs next tick, so two rolls of one item must not pick the same message.
     private val claimedDrops = mutableListOf<GuiMessage>()
 
-    fun onRolls(rolls: List<DoubleOrNothingRoll>, hidden: Boolean) {
+    fun onRolls(rolls: List<DoubleOrNothingRoll>) {
         for (roll in rolls) {
             if (markDropMessage(roll)) continue
-            pending.add(Pending(roll, hidden))
+            pending.add(roll)
         }
         lastRoll = SimpleTimeMark.now()
     }
@@ -135,7 +133,7 @@ object DoubleOrNothingMessages {
     }
 
     private fun addMissingAbove(event: SkyHanniChatEvent.Modify) {
-        val extra = results(onlyHidden = false).map { "    $it" }
+        val extra = results().map { "    $it" }
         pending.clear()
         if (extra.isEmpty()) return
         val text = (extra + event.chatComponent.formattedTextCompat()).joinToString("\n")
@@ -143,10 +141,10 @@ object DoubleOrNothingMessages {
     }
 
     private fun markSummaryLine(event: SkyHanniChatEvent.Modify, name: String, shown: Int) {
-        val rolls = pending.filter { it.roll.name.normalized() == name }
+        val rolls = pending.filter { it.name.normalized() == name }
         if (rolls.isEmpty()) return
-        val gained = rolls.filter { it.roll.doubled }.sumOf { it.roll.amount }
-        val lost = rolls.filterNot { it.roll.doubled }.sumOf { it.roll.amount }
+        val gained = rolls.filter { it.doubled }.sumOf { it.amount }
+        val lost = rolls.filterNot { it.doubled }.sumOf { it.amount }
         val (before, after) = DoubleOrNothingDropText.beforeAndAfter(shown, gained, lost)
         val formatted = event.chatComponent.formattedTextCompat()
         val text = DoubleOrNothingDropText.rewriteSummaryLine(formatted, before, after) ?: return
@@ -160,30 +158,27 @@ object DoubleOrNothingMessages {
         if (pending.isEmpty() && !inSummary) return
         if (inSummary && lastRoll.passedSince() < 5.seconds) return
         if (lastRoll.passedSince() < 1.seconds) return
-        flush()
+        reset()
     }
 
     @HandleEvent
     private fun onWorldChange(event: WorldChangeEvent) {
-        flush()
+        reset()
     }
 
-    // Only for hidden rolls: a visible roll line already says what happened.
-    private fun flush() {
-        val results = results(onlyHidden = true)
+    // Rolls without a drop message or loot list only show up in the tracker.
+    private fun reset() {
         pending.clear()
         inSummary = false
-        if (results.isNotEmpty()) ChatUtils.chat("§eDouble or Nothing: " + results.joinToString("§7, "))
     }
 
-    private fun results(onlyHidden: Boolean): List<String> =
-        pending.groupBy { it.roll.name.normalized() }.values
-            .filter { group -> !onlyHidden || group.any { it.hidden } }
+    private fun results(): List<String> =
+        pending.groupBy { it.name.normalized() }.values
             .map { group ->
-                val first = group.first().roll
+                val first = group.first()
                 val name = first.internalName?.repoItemName ?: "§f${first.name}"
-                val before = group.sumOf { it.roll.amount }
-                val after = group.filter { it.roll.doubled }.sumOf { it.roll.amount * 2 }
+                val before = group.sumOf { it.amount }
+                val after = group.filter { it.doubled }.sumOf { it.amount * 2 }
                 DoubleOrNothingDropText.result(name, before, after)
             }
 
