@@ -99,6 +99,11 @@ class MiscConfig {
     val tracker: UniversalTrackerConfig = UniversalTrackerConfig()
 
     @Expose
+    @ConfigOption(name = "Double or Nothing Tracker", desc = "")
+    @Accordion
+    val doubleOrNothingTracker: DoubleOrNothingTrackerConfig = DoubleOrNothingTrackerConfig()
+
+    @Expose
     @ConfigOption(name = "Pet Candy Display", desc = "")
     @Accordion
     val petCandy: PetCandyDisplayConfig = PetCandyDisplayConfig()
