@@ -1,4 +1,4 @@
-package at.hannibal2.skyhanni.features.misc
+package at.hannibal2.skyhanni.features.misc.doubleornothing
 
 import at.hannibal2.skyhanni.SkyHanniMod
 import at.hannibal2.skyhanni.api.event.HandleEvent
@@ -124,34 +124,48 @@ object DoubleOrNothingTracker {
             if (roll.doubled) addDoubled(internalName, roll.amount) else addDeleted(internalName, roll.amount)
             coins
         }
-        val allCheap = values.all { it != null && it < config.expensiveMillions * 1_000_000 }
+        val expensive = config.expensiveMillions * 1_000_000
+        val titles = if (config.deletedTitle) expensiveDeletes(rolls, values, expensive) else emptyList()
+        val allCheap = values.all { it != null && it < expensive }
+        // Each title comes with a SkyHanni line, which takes the place of the WOMP WOMP line.
         if (config.hideRollMessages && allCheap) event.blockedReason = "double_or_nothing_cheap"
-        for ((roll, coins) in rolls.zip(values)) {
-            val internalName = roll.internalName ?: continue
-            if (!roll.doubled) sendDeletedTitle(internalName, roll.amount, coins)
-        }
+        else if (titles.size == rolls.size) event.blockedReason = "double_or_nothing_title"
+        for ((roll, coins) in titles) sendDeletedTitle(roll, coins)
         if (config.showResults) DoubleOrNothingMessages.onRolls(rolls)
     }
 
+    // No title: the drop itself already has one.
     private fun addDoubled(internalName: NeuInternalName, amount: Int) {
-        // No title: the drop itself already has one.
-        val hiddenInTotal = ProfileStorageData.profileSpecific?.doubleOrNothingTracker
-            ?.items?.get(internalName)?.hidden ?: false
-        tracker.modify { it.addDoubled(internalName, amount, hiddenInTotal) }
-    }
-
-    // Expensive rolls keep their WOMP WOMP line, which is the chat message for this title.
-    private fun sendDeletedTitle(internalName: NeuInternalName, amount: Int, coins: Double?) {
-        // Unknown prices right after login would otherwise put a title on every cheap delete.
-        if (!config.deletedTitle || coins == null || coins < config.expensiveMillions * 1_000_000) return
-        val amountText = if (amount > 1) "§8${amount.addSeparators()}x " else ""
-        TitleManager.sendTitle("$amountText${internalName.repoItemName} §c-${coins.shortFormat()}", weight = coins)
+        val hidden = isHidden(internalName)
+        tracker.modify { it.addDoubled(internalName, amount, hidden) }
     }
 
     private fun addDeleted(internalName: NeuInternalName, amount: Int) {
-        val hiddenInTotal = ProfileStorageData.profileSpecific?.doubleOrNothingTracker
-            ?.deletedItems?.get(internalName)?.hidden ?: false
-        tracker.modify { it.addDeleted(internalName, amount, hiddenInTotal) }
+        val hidden = isHidden(internalName)
+        tracker.modify { it.addDeleted(internalName, amount, hidden) }
+    }
+
+    // The Net list hides both sides of an item, so a side that is added later starts hidden too.
+    private fun isHidden(internalName: NeuInternalName): Boolean {
+        val total = ProfileStorageData.profileSpecific?.doubleOrNothingTracker ?: return false
+        return total.items[internalName]?.hidden ?: total.deletedItems[internalName]?.hidden ?: false
+    }
+
+    // Unknown prices right after login would otherwise put a title on every cheap delete.
+    private fun expensiveDeletes(
+        rolls: List<DoubleOrNothingRoll>,
+        values: List<Double?>,
+        expensive: Double,
+    ): List<Pair<DoubleOrNothingRoll, Double>> = rolls.zip(values).mapNotNull { (roll, coins) ->
+        if (roll.doubled || roll.internalName == null || coins == null || coins < expensive) null else roll to coins
+    }
+
+    private fun sendDeletedTitle(roll: DoubleOrNothingRoll, coins: Double) {
+        val internalName = roll.internalName ?: return
+        val amountText = if (roll.amount > 1) "§8${roll.amount.addSeparators()}x " else ""
+        val text = "$amountText${internalName.repoItemName} §c-${coins.shortFormat()}"
+        TitleManager.sendTitle(text, weight = coins)
+        ChatUtils.notifyOrDisable("§eDouble or Nothing deleted $text", config::deletedTitle)
     }
 
     @HandleEvent

@@ -1,7 +1,7 @@
 package at.hannibal2.skyhanni.test
 
-import at.hannibal2.skyhanni.features.misc.DoubleOrNothingDropText
-import at.hannibal2.skyhanni.features.misc.DoubleOrNothingRoll
+import at.hannibal2.skyhanni.features.misc.doubleornothing.DoubleOrNothingDropText
+import at.hannibal2.skyhanni.features.misc.doubleornothing.DoubleOrNothingRoll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test

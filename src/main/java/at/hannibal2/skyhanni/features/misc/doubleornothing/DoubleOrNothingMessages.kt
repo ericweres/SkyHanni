@@ -1,4 +1,4 @@
-package at.hannibal2.skyhanni.features.misc
+package at.hannibal2.skyhanni.features.misc.doubleornothing
 
 import at.hannibal2.skyhanni.api.event.HandleEvent
 import at.hannibal2.skyhanni.data.ChatManager
@@ -10,7 +10,6 @@ import at.hannibal2.skyhanni.utils.ChatUtils
 import at.hannibal2.skyhanni.utils.ChatUtils.passedSinceSent
 import at.hannibal2.skyhanni.utils.ChatUtils.skyhanniCreated
 import at.hannibal2.skyhanni.utils.ItemUtils.repoItemName
-import at.hannibal2.skyhanni.utils.NeuInternalName
 import at.hannibal2.skyhanni.utils.NumberUtil.formatInt
 import at.hannibal2.skyhanni.utils.RegexUtils.groupOrNull
 import at.hannibal2.skyhanni.utils.RegexUtils.matchMatcher
@@ -24,9 +23,8 @@ import at.hannibal2.skyhanni.utils.repopatterns.RepoPattern
 import net.minecraft.client.multiplayer.chat.GuiMessage
 import net.minecraft.client.multiplayer.chat.GuiMessageSource
 import net.minecraft.client.multiplayer.chat.GuiMessageTag
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-
-class DoubleOrNothingRoll(val doubled: Boolean, val internalName: NeuInternalName?, val amount: Int, val name: String)
 
 @SkyHanniModule
 object DoubleOrNothingMessages {
@@ -75,7 +73,7 @@ object DoubleOrNothingMessages {
     private val summaryItemPattern by patternGroup.pattern("summary.item", "^ {2,}(?<name>.+?)(?: x(?<amount>[\\d,]+))? *$")
 
     private val pending = mutableListOf<DoubleOrNothingRoll>()
-    private var lastRoll = SimpleTimeMark.farPast()
+    private var summaryStart = SimpleTimeMark.farPast()
     private var inSummary = false
     private var summaryListsResult = false
 
@@ -87,7 +85,6 @@ object DoubleOrNothingMessages {
             if (markDropMessage(roll)) continue
             pending.add(roll)
         }
-        lastRoll = SimpleTimeMark.now()
     }
 
     // Oldest first, so two drops of one item get their rolls in order.
@@ -122,6 +119,7 @@ object DoubleOrNothingMessages {
         val message = event.cleanMessage
         summaryStartPattern.matchMatcher(message) {
             inSummary = true
+            summaryStart = SimpleTimeMark.now()
             summaryListsResult = group("type") == "CORPSE LOOT!"
             return
         }
@@ -168,10 +166,12 @@ object DoubleOrNothingMessages {
     @HandleEvent
     private fun onTick(event: SkyHanniTickEvent) {
         claimedDrops.clear()
-        if (pending.isEmpty() && !inSummary) return
-        if (inSummary && lastRoll.passedSince() < 5.seconds) return
-        if (lastRoll.passedSince() < 1.seconds) return
-        reset()
+        if (inSummary) {
+            if (summaryStart.passedSince() > 5.seconds) reset()
+            return
+        }
+        // The loot list comes right after its rolls. Older rolls had no list, so they must not end up in the next one.
+        pending.removeIf { it.time.passedSince() > 500.milliseconds }
     }
 
     @HandleEvent

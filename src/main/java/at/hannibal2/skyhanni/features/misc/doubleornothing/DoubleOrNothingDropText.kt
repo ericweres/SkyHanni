@@ -1,4 +1,4 @@
-package at.hannibal2.skyhanni.features.misc
+package at.hannibal2.skyhanni.features.misc.doubleornothing
 
 import at.hannibal2.skyhanni.skyhannimodule.SkyHanniModule
 import at.hannibal2.skyhanni.utils.NumberUtil.addSeparators
@@ -36,8 +36,13 @@ object DoubleOrNothingDropText {
         "^(?<indent> {2,})(?<name>.+?)(?: ?(?:§.)*x[\\d,]+)?(?:§.| )*$",
     )
 
-    // Not right after §, or the 8 of a §8 color code would become part of the amount.
-    private val amount = Regex("(?<!§)(\\d[\\d,]*)x ")
+    /**
+     * Not right after §, or the 8 of a §8 color code would become part of the amount.
+     * REGEX-TEST: §r§84x §r§9Hamster Wheel
+     * REGEX-TEST: §r§81,234x §r§aEnchanted Gold
+     * REGEX-FAIL: §r§9Golden Tooth
+     */
+    private val amountPattern by patternGroup.pattern("amount", "(?<!§)(?<amount>\\d[\\d,]*)x ")
     private val formatCode = Regex("§[0-9a-fA-Fr]")
 
     fun rewrite(formatted: String, doubled: Boolean): String? {
@@ -45,10 +50,10 @@ object DoubleOrNothingDropText {
             ?: plainItemPartPattern.matcher(formatted).takeIf { it.find() }
             ?: return null
         val text = matcher.group("item")
-        val match = amount.find(text)
-        val head = match?.let { text.substring(0, it.range.first) } ?: "§8"
-        val oldAmount = match?.groupValues?.get(1) ?: "1"
-        val name = match?.let { text.substring(it.range.last + 1) } ?: text
+        val match = amountPattern.matcher(text).takeIf { it.find() }
+        val head = match?.let { text.substring(0, it.start()) } ?: "§8"
+        val oldAmount = match?.group("amount") ?: "1"
+        val name = match?.let { text.substring(it.end()) } ?: text
         val newText = if (doubled) {
             "$head${oldAmount}x → §a${(oldAmount.formatInt() * 2).addSeparators()}x $name"
         } else {

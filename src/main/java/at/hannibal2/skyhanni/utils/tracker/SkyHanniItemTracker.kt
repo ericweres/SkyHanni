@@ -163,22 +163,19 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
         for ((internalName, itemProfit) in dataItems) {
             if (!filter(internalName)) continue
 
-            val amount = itemProfit.totalAmount
-            val pricePer = if (internalName == SKYBLOCK_COIN) 1.0 else data.getCustomPricePer(internalName, this)
-            val price = (pricePer * amount).toLong()
-            val hidden = itemProfit.hidden
+            val price = getPrice(data, internalName, itemProfit)
 
-            if (isInventoryOpen() || !hidden) {
+            if (isInventoryOpen() || !itemProfit.hidden) {
                 items[internalName] = price
             }
-            if (!hidden || !itemTrackerConfig.excludeHiddenItemsInPrice) {
+            if (countsInPrice(itemProfit)) {
                 profit += price
             }
         }
 
         val table = mutableMapOf<List<Renderable>, String>()
 
-        for ((internalName, price) in items.entries.sortedByDescending { sortKey(it.value) }.map { it.toPair() }) {
+        for ((internalName, price) in items.entries.sortedByDescending { sortKey(it.value) }) {
             val itemProfit = dataItems[internalName] ?: error("Item not found for $internalName")
 
             val amount = itemProfit.totalAmount
@@ -245,11 +242,14 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
 
     /** What [items] are worth, counted like the profit [drawItems] returns, without drawing them. */
     fun getTotalPrice(data: Data, items: Map<NeuInternalName, ItemTrackerData.TrackedItem>): Double =
-        items.entries.sumOf { (internalName, item) ->
-            if (item.hidden && itemTrackerConfig.excludeHiddenItemsInPrice) return@sumOf 0.0
-            val pricePer = if (internalName == SKYBLOCK_COIN) 1.0 else data.getCustomPricePer(internalName, this)
-            (pricePer * item.totalAmount).toLong().toDouble()
-        }
+        items.entries.filter { countsInPrice(it.value) }.sumOf { (internalName, item) -> getPrice(data, internalName, item).toDouble() }
+
+    private fun getPrice(data: Data, internalName: NeuInternalName, item: ItemTrackerData.TrackedItem): Long {
+        val pricePer = if (internalName == SKYBLOCK_COIN) 1.0 else data.getCustomPricePer(internalName, this)
+        return (pricePer * item.totalAmount).toLong()
+    }
+
+    private fun countsInPrice(item: ItemTrackerData.TrackedItem) = !item.hidden || !itemTrackerConfig.excludeHiddenItemsInPrice
 
     private fun formatAmount(amount: Long, newDrop: Boolean, showAsLoss: Boolean): String {
         val color = when {
