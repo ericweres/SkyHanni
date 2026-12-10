@@ -1,6 +1,7 @@
 package at.hannibal2.skyhanni.test
 
 import at.hannibal2.skyhanni.features.misc.DoubleOrNothingDropText
+import at.hannibal2.skyhanni.features.misc.DoubleOrNothingRoll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
@@ -101,6 +102,35 @@ class DoubleOrNothingDropTextTest {
     @Test
     fun `corpse item that was partly deleted`() {
         assertEquals(8 to 4, DoubleOrNothingDropText.beforeAndAfter(4, gained = 0, lost = 4, listsResult = true))
+    }
+
+    private fun book(doubled: Boolean) = DoubleOrNothingRoll(doubled, null, 1, "Enchanted Book (Ice Cold I)")
+
+    // Two doubled books are listed as two lines of x2, each line gets one roll.
+    @Test
+    fun `corpse lists each book on its own line`() {
+        val rolls = listOf(book(true), book(true))
+        val first = DoubleOrNothingDropText.rollsForLine(rolls, shown = 2, listsResult = true)
+        assertEquals(1, first.size)
+        assertEquals(1, DoubleOrNothingDropText.rollsForLine(rolls - first.toSet(), shown = 2, listsResult = true).size)
+    }
+
+    @Test
+    fun `corpse deleted book does not join a doubled book line`() {
+        val rolls = listOf(book(true), book(false))
+        assertEquals(listOf(rolls[0]), DoubleOrNothingDropText.rollsForLine(rolls, shown = 2, listsResult = true))
+    }
+
+    @Test
+    fun `corpse deleted stack joins the line that is left`() {
+        val rolls = listOf(DoubleOrNothingRoll(false, null, 4, "Umber Key"))
+        assertEquals(rolls, DoubleOrNothingDropText.rollsForLine(rolls, shown = 4, listsResult = true))
+    }
+
+    @Test
+    fun `chest rewards give each book line one roll`() {
+        val rolls = listOf(book(true), book(false))
+        assertEquals(listOf(rolls[0]), DoubleOrNothingDropText.rollsForLine(rolls, shown = 1, listsResult = false))
     }
 
     @Test

@@ -61,6 +61,22 @@ object DoubleOrNothingDropText {
         summaryLinePattern.matchMatcher(formatted) { group("indent") + result(group("name"), before, after) }
 
     // Corpse loot lists what is left after the rolls, chest rewards list the chest before them.
+    // Unstackable items like books get one line each, so a line only takes the rolls that fit its amount.
+    // Corpse lists no longer hold deleted items: those only join a line that took no doubled roll (Umber Key x4 after 4 were deleted).
+    fun rollsForLine(rolls: List<DoubleOrNothingRoll>, shown: Int, listsResult: Boolean): List<DoubleOrNothingRoll> {
+        var listed = 0
+        val taken = rolls.filter { roll ->
+            val part = when {
+                !listsResult -> roll.amount
+                roll.doubled -> roll.amount * 2
+                else -> return@filter false
+            }
+            (listed + part <= shown).also { if (it) listed += part }
+        }
+        if (!listsResult || taken.isNotEmpty()) return taken
+        return rolls.filterNot { it.doubled }
+    }
+
     fun beforeAndAfter(shown: Int, gained: Int, lost: Int, listsResult: Boolean): Pair<Int, Int> =
         if (listsResult) shown - gained + lost to shown else shown to shown + gained - lost
 

@@ -153,7 +153,8 @@ object DoubleOrNothingMessages {
     }
 
     private fun markSummaryLine(event: SkyHanniChatEvent.Modify, name: String, shown: Int) {
-        val rolls = pending.filter { it.name.normalized() == name }
+        val matching = pending.filter { it.name.normalized() == name }
+        val rolls = DoubleOrNothingDropText.rollsForLine(matching, shown, summaryListsResult)
         if (rolls.isEmpty()) return
         val gained = rolls.filter { it.doubled }.sumOf { it.amount }
         val lost = rolls.filterNot { it.doubled }.sumOf { it.amount }
