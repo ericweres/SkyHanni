@@ -40,9 +40,9 @@ object DoubleOrNothingDropText {
         val oldAmount = match?.groupValues?.get(1) ?: "1"
         val name = match?.let { text.substring(it.range.last + 1) } ?: text
         val newText = if (doubled) {
-            "$head${oldAmount}x → §a§l${(oldAmount.formatInt() * 2).addSeparators()}x " + name.withFormat("§l")
+            "$head${oldAmount}x → §a${(oldAmount.formatInt() * 2).addSeparators()}x $name"
         } else {
-            "$head${oldAmount}x → §c§l0x " + name.withFormat("§m")
+            "$head${oldAmount}x → §c0x " + name.withStrikethrough()
         }
         return formatted.replaceRange(matcher.start("item"), matcher.end("item"), newText)
     }
@@ -50,27 +50,19 @@ object DoubleOrNothingDropText {
     fun rewriteSummaryLine(formatted: String, before: Int, after: Int): String? =
         summaryLinePattern.matchMatcher(formatted) { group("indent") + result(group("name"), before, after) }
 
-    // Corpse loot lists the result, chest rewards list the chest before the rolls: use the reading that fits.
-    fun beforeAndAfter(shown: Int, gained: Int, lost: Int): Pair<Int, Int> {
-        val rolled = gained + lost
-        val beforeIfResult = shown - gained + lost
-        return when {
-            beforeIfResult == rolled -> beforeIfResult to shown
-            shown == rolled -> shown to shown + gained - lost
-            beforeIfResult > 0 -> beforeIfResult to shown
-            else -> shown to shown + gained - lost
-        }
-    }
+    // Corpse loot lists what is left after the rolls, chest rewards list the chest before them.
+    fun beforeAndAfter(shown: Int, gained: Int, lost: Int, listsResult: Boolean): Pair<Int, Int> =
+        if (listsResult) shown - gained + lost to shown else shown to shown + gained - lost
 
     fun result(name: String, before: Int, after: Int): String {
-        val styledName = name.withFormat(if (after > 0) "§l" else "§m")
-        val newAmount = if (after > 0) "§a§lx${after.addSeparators()}" else "§c§lx0"
+        val styledName = if (after > 0) name else name.withStrikethrough()
+        val newAmount = if (after > 0) "§ax${after.addSeparators()}" else "§cx0"
         return "$styledName §r§8x${before.addSeparators()} → $newAmount"
     }
 
     // Gemstones may start with a symbol ("☠ Fine Onyx Gemstone") on one side only.
     fun withoutSymbol(name: String) = name.trimStart { !it.isLetterOrDigit() }.trim()
 
-    // A color code ends bold and strikethrough, so the format is set again after each one.
-    private fun String.withFormat(code: String) = code + replace(formatCode) { it.value + code }
+    // A color code ends the strikethrough, so it is set again after each one.
+    private fun String.withStrikethrough() = "§m" + replace(formatCode) { it.value + "§m" }
 }

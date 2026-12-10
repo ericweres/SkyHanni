@@ -146,8 +146,8 @@ object DoubleOrNothingTracker {
         // Unknown prices right after login would otherwise put a title on every cheap delete.
         if (!config.deletedTitle || coins == null || coins < config.deletedTitleMillions * 1_000_000) return
         val amountText = if (amount > 1) "§8${amount.addSeparators()}x " else ""
-        val text = "$amountText${internalName.repoItemName} §7(§6${coins.shortFormat()}§7)"
-        TitleManager.sendTitle("§c- $text", weight = coins)
+        val text = "$amountText${internalName.repoItemName} §c-${coins.shortFormat()}"
+        TitleManager.sendTitle(text, weight = coins)
         if (withChat) ChatUtils.chat("§cDouble or Nothing deleted: $text")
     }
 

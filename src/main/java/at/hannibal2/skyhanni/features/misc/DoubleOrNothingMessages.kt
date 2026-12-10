@@ -8,6 +8,7 @@ import at.hannibal2.skyhanni.events.minecraft.WorldChangeEvent
 import at.hannibal2.skyhanni.skyhannimodule.SkyHanniModule
 import at.hannibal2.skyhanni.utils.ChatUtils
 import at.hannibal2.skyhanni.utils.ChatUtils.passedSinceSent
+import at.hannibal2.skyhanni.utils.ChatUtils.skyhanniCreated
 import at.hannibal2.skyhanni.utils.ItemUtils.repoItemName
 import at.hannibal2.skyhanni.utils.NeuInternalName
 import at.hannibal2.skyhanni.utils.NumberUtil.formatInt
@@ -17,9 +18,12 @@ import at.hannibal2.skyhanni.utils.RegexUtils.matches
 import at.hannibal2.skyhanni.utils.SimpleTimeMark
 import at.hannibal2.skyhanni.utils.StringUtils.removeColor
 import at.hannibal2.skyhanni.utils.chat.TextHelper.asComponent
+import at.hannibal2.skyhanni.utils.compat.MinecraftCompat
 import at.hannibal2.skyhanni.utils.compat.formattedTextCompat
 import at.hannibal2.skyhanni.utils.repopatterns.RepoPattern
 import net.minecraft.client.multiplayer.chat.GuiMessage
+import net.minecraft.client.multiplayer.chat.GuiMessageSource
+import net.minecraft.client.multiplayer.chat.GuiMessageTag
 import kotlin.time.Duration.Companion.seconds
 
 class DoubleOrNothingRoll(val doubled: Boolean, val internalName: NeuInternalName?, val amount: Int, val name: String)
@@ -46,7 +50,7 @@ object DoubleOrNothingMessages {
      * WRAPPED-REGEX-TEST: "  EMERALD CHEST REWARDS"
      * REGEX-FAIL: Guild > [MVP+] Someone: VANGUARD CORPSE LOOT!
      */
-    private val summaryStartPattern by patternGroup.pattern("summary.start", "^ *(?:[A-Z]+ )+(?:CORPSE LOOT!|CHEST REWARDS) *$")
+    private val summaryStartPattern by patternGroup.pattern("summary.start", "^ *(?:[A-Z]+ )+(?<type>CORPSE LOOT!|CHEST REWARDS) *$")
 
     /**
      * REGEX-TEST: ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬
@@ -72,6 +76,7 @@ object DoubleOrNothingMessages {
     private val pending = mutableListOf<DoubleOrNothingRoll>()
     private var lastRoll = SimpleTimeMark.farPast()
     private var inSummary = false
+    private var summaryListsResult = false
 
     // The edit runs next tick, so two rolls of one item must not pick the same message.
     private val claimedDrops = mutableListOf<GuiMessage>()
@@ -114,14 +119,15 @@ object DoubleOrNothingMessages {
     private fun onChat(event: SkyHanniChatEvent.Modify) {
         if (pending.isEmpty() && !inSummary) return
         val message = event.cleanMessage
-        if (summaryStartPattern.matches(message)) {
+        summaryStartPattern.matchMatcher(message) {
             inSummary = true
+            summaryListsResult = group("type") == "CORPSE LOOT!"
             return
         }
         if (!inSummary || message.isBlank()) return
         // Corpse loot no longer lists deleted items. They go above the powder, which comes last, or else above the bar.
         if (summaryPowderPattern.matches(message)) {
-            addMissingAbove(event)
+            addMissingAbove()
             return
         }
         summaryItemPattern.matchMatcher(message) {
@@ -131,15 +137,18 @@ object DoubleOrNothingMessages {
             return
         }
         inSummary = false
-        if (summaryEndPattern.matches(message)) addMissingAbove(event)
+        if (summaryEndPattern.matches(message)) addMissingAbove()
     }
 
-    private fun addMissingAbove(event: SkyHanniChatEvent.Modify) {
-        val extra = results().map { "    $it" }
+    // One message per line: the chat indents the lines of a message with line breaks. Added right away instead of
+    // queued like ChatUtils.chat, so they end up above the line this event is about.
+    private fun addMissingAbove() {
+        for (line in results()) {
+            val component = "    $line".asComponent()
+            component.skyhanniCreated = true
+            MinecraftCompat.hud.chat.addMessage(component, null, GuiMessageSource.SYSTEM_CLIENT, GuiMessageTag.system())
+        }
         pending.clear()
-        if (extra.isEmpty()) return
-        val text = (extra + event.chatComponent.formattedTextCompat()).joinToString("\n")
-        event.replaceComponent(text.asComponent(), "double_or_nothing")
     }
 
     private fun markSummaryLine(event: SkyHanniChatEvent.Modify, name: String, shown: Int) {
@@ -147,7 +156,7 @@ object DoubleOrNothingMessages {
         if (rolls.isEmpty()) return
         val gained = rolls.filter { it.doubled }.sumOf { it.amount }
         val lost = rolls.filterNot { it.doubled }.sumOf { it.amount }
-        val (before, after) = DoubleOrNothingDropText.beforeAndAfter(shown, gained, lost)
+        val (before, after) = DoubleOrNothingDropText.beforeAndAfter(shown, gained, lost, summaryListsResult)
         val formatted = event.chatComponent.formattedTextCompat()
         val text = DoubleOrNothingDropText.rewriteSummaryLine(formatted, before, after) ?: return
         event.replaceComponent(text.asComponent(), "double_or_nothing")
