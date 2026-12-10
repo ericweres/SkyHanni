@@ -41,19 +41,11 @@ import at.hannibal2.skyhanni.utils.tracker.SkyHanniItemTracker
 import com.google.gson.annotations.Expose
 import kotlin.math.abs
 
-/**
- * Tracks the High Class Archfiend Helmet's "Double or Nothing" ability: every drop from dungeon chests, dyes,
- * experiments, frozen corpses, Kuudra chests and mobs gets doubled or deleted, and Hypixel says which in chat.
- */
 @SkyHanniModule
 object DoubleOrNothingTracker {
 
     private val config get() = SkyHanniMod.feature.misc.doubleOrNothingTracker
     private val patternGroup = RepoPattern.group("misc.doubleornothing")
-
-    // Matched against the message without color codes. Raw form, for reference:
-    // §a§lJACKPOT! §r§r§r§eYou just §r§a§lDOUBLED §r§r§r§ea §r§aEnchanted Fig Log§r§e!
-    // §c§lWOMP WOMP! §r§r§r§eYou just §r§c§lDELETED §r§r§r§ea §r§aWolf Tooth §r§8x117§r§e!
 
     /**
      * REGEX-TEST: JACKPOT! You just DOUBLED a Enchanted Dark Oak Log!
@@ -73,8 +65,6 @@ object DoubleOrNothingTracker {
 
     private val HELMET = "HIGH_CLASS_ARCHFIEND_HELMET".toInternalName()
 
-    /** Each list scrolls on its own; the doubled list uses the tracker's default scroll state. */
-
     private val tracker = SkyHanniItemTracker(
         "Double or Nothing Tracker",
         ::Data,
@@ -84,10 +74,6 @@ object DoubleOrNothingTracker {
         drawDisplay(it)
     }
 
-    /**
-     * Doubled items live in [items], so the usual hiding, removing and `/shedittracker` work on them.
-     * Deleted items live in [deletedItems] and support hiding and removing.
-     */
     data class Data(
         @Expose var timesDoubled: Long = 0,
         @Expose var timesDeleted: Long = 0,
@@ -132,38 +118,33 @@ object DoubleOrNothingTracker {
         if (!isEnabled()) return
         val rolls = readRolls(event.cleanMessage) ?: return
         val values = rolls.map { roll ->
-            // Count the roll even if the item name is unknown, so the roll counts stay right.
             tracker.modify { if (roll.doubled) it.timesDoubled++ else it.timesDeleted++ }
             val internalName = roll.internalName ?: return@map null
             val coins = rollValue(internalName, roll.amount)
             if (roll.doubled) addDoubled(internalName, roll.amount) else addDeleted(internalName, roll.amount, coins)
             coins
         }
-        // Hide only when every roll in the message has a known price below the limit.
-        val allCheap = values.all { it != null && it < config.hideBelowMillions * 1_000_000 }
-        val hidden = config.hideCheapMessages && allCheap
-        if (hidden) event.blockedReason = "double_or_nothing_cheap"
-        // The roll line is gone, so the drop message, the loot summary or one short line shows what happened.
+        val allCheap = values.all { it != null && it < config.compactBelowMillions * 1_000_000 }
+        val hidden = config.compactMessages && allCheap
+        if (hidden) event.blockedReason = "double_or_nothing_compact"
         DoubleOrNothingMessages.onRolls(rolls, hidden)
     }
 
     private fun addDoubled(internalName: NeuInternalName, amount: Int) {
-        // No drop title here: the drop itself already got one, a second title for the double would only repeat it.
-        // A new session entry starts with the hidden state the item has in the total.
+        // No title: the drop itself already has one.
         val hiddenInTotal = ProfileStorageData.profileSpecific?.doubleOrNothingTracker
             ?.items?.get(internalName)?.hidden ?: false
         tracker.modify { it.addDoubled(internalName, amount, hiddenInTotal) }
     }
 
     private fun addDeleted(internalName: NeuInternalName, amount: Int, coins: Double?) {
-        // Only for a known price: unknown prices would put a title on every cheap delete right after login.
+        // Unknown prices right after login would otherwise put a title on every cheap delete.
         if (config.deletedTitle && coins != null && coins >= config.deletedTitleMillions * 1_000_000) {
             val amountText = if (amount > 1) "§8${amount.addSeparators()}x " else ""
             val text = "$amountText${internalName.repoItemName} §7(§6${coins.shortFormat()}§7)"
             TitleManager.sendTitle("§c- $text", weight = coins)
             ChatUtils.chat("§cDouble or Nothing deleted: $text")
         }
-        // A new session entry starts with the hidden state the item has in the total.
         val hiddenInTotal = ProfileStorageData.profileSpecific?.doubleOrNothingTracker
             ?.deletedItems?.get(internalName)?.hidden ?: false
         tracker.modify { it.addDeleted(internalName, amount, hiddenInTotal) }
@@ -171,7 +152,7 @@ object DoubleOrNothingTracker {
 
     @HandleEvent
     private fun onItemAdd(event: ItemAddEvent) {
-        // Only while the tracker is on screen, so editing another tracker does not change this one too.
+        // Otherwise editing another tracker would change this one too.
         if (event.source == ItemAddManager.Source.COMMAND && shouldShowDisplay()) {
             with(tracker) { event.addItemFromEvent() }
         }
@@ -182,19 +163,13 @@ object DoubleOrNothingTracker {
         ConditionalUtils.onToggle(config.listMode) { tracker.update() }
     }
 
-    /**
-     * The coins a roll is worth, or null while that is not known: the item has no price, or the bazaar prices are not
-     * loaded yet (then expensive items would only get their NPC price).
-     */
+    // Null until bazaar prices are loaded, or expensive items would only get their NPC price.
     private fun rollValue(internalName: NeuInternalName, amount: Int): Double? {
         if (HypixelBazaarFetcher.latestProductInformation.isEmpty()) return null
         return tracker.getPricePerOrNull(internalName)?.takeIf { it > 0 }?.times(amount)
     }
 
-    /**
-     * The rolls in a chat message, or null if it is not a roll message. One message can hold more than one roll,
-     * but nothing else: a player quoting a roll in guild or party chat must not count.
-     */
+    // One message can hold several rolls but nothing else, so a roll quoted in guild or party chat does not count.
     private fun readRolls(message: String): List<DoubleOrNothingRoll>? {
         val matcher = rollPattern.matcher(message)
         val rolls = mutableListOf<DoubleOrNothingRoll>()
@@ -204,9 +179,7 @@ object DoubleOrNothingTracker {
             end = matcher.end()
             val amount = matcher.groupOrNull("amount")?.formatInt() ?: 1
             val item = matcher.group("item")
-            // Gemstones come with a symbol ("⸕ Flawless Aquamarine Gemstone") that need not be the repo's one. Without it the
-            // name lookup builds the right gemstone, with it the lookup can land on the gemstone collection instead.
-            // fromItemName reports names the repo does not know yet, so they can be fixed there.
+            // With its symbol ("⸕ Flawless Aquamarine Gemstone") a gemstone can resolve to the gemstone collection.
             val stripped = DoubleOrNothingDropText.withoutSymbol(item)
             val withoutSymbol = stripped.takeIf { it != item }?.let { NeuInternalName.fromItemNameOrNull(it) }
             val internalName = (withoutSymbol ?: NeuInternalName.fromItemName(item))
@@ -272,7 +245,6 @@ object DoubleOrNothingTracker {
         ).toSearchable()
     }
 
-    /** The item with the highest total value in [items], hidden items left out. */
     private fun mostValuable(items: Map<NeuInternalName, ItemTrackerData.TrackedItem>): Pair<NeuInternalName, Double>? =
         items.filterValues { !it.hidden }
             .map { (item, tracked) -> item to (tracker.getPricePerOrNull(item) ?: 0.0) * tracked.totalAmount }
@@ -297,7 +269,6 @@ object DoubleOrNothingTracker {
         )
     }
 
-    /** One row per item: doubled minus deleted. Hiding or removing a row applies to both sides. */
     private fun drawNet(data: Data, list: MutableList<Searchable>) {
         val net = buildNetItems(data)
         tracker.drawItems(
@@ -320,7 +291,6 @@ object DoubleOrNothingTracker {
             },
             getLoreList = { internalName, _ -> getNetDescription(data, internalName) },
             amountText = { internalName, _ -> getNetAmountText(data, internalName) },
-            // Big losses belong at the top as much as big wins: only the first rows are visible without scrolling.
             sortKey = { abs(it) },
         )
     }
@@ -342,7 +312,6 @@ object DoubleOrNothingTracker {
         }
     }
 
-    /** Both sides instead of the difference: "+1 -1" rather than "0x", short from 1k on. The row tooltip has exact numbers. */
     private fun getNetAmountText(data: Data, internalName: NeuInternalName): String {
         val doubled = data.items[internalName]?.totalAmount ?: 0
         val deleted = data.deletedItems[internalName]?.totalAmount ?: 0

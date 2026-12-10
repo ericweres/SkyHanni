@@ -40,16 +40,16 @@ class DoubleOrNothingTrackerConfig {
 
     @Expose
     @ConfigOption(
-        name = "Hide Cheap Messages",
-        desc = "Hide JACKPOT/WOMP WOMP messages below the minimum value. The drop message or loot list shows the result instead.",
+        name = "Compact Messages",
+        desc = "Show the result on the drop message or loot list instead of a JACKPOT/WOMP WOMP line, below the compact value.",
     )
     @ConfigEditorBoolean
-    var hideCheapMessages: Boolean = true
+    var compactMessages: Boolean = true
 
     @Expose
-    @ConfigOption(name = "Minimum Value", desc = "Hide messages worth less than this, in millions of coins.")
+    @ConfigOption(name = "Compact Value", desc = "Compact rolls worth less than this, in millions of coins.")
     @ConfigEditorSlider(minValue = 0f, maxValue = 50f, minStep = 0.1f)
-    var hideBelowMillions: Double = 5.0
+    var compactBelowMillions: Double = 5.0
 
     @Expose
     @ConfigOption(name = "Deleted Title", desc = "Show a title for deleted drops above the title value.")
