@@ -37,11 +37,12 @@ object DoubleOrNothingMessages {
      * REGEX-TEST: RARE DROP! (Golden Tooth) (+164 Magic Find)
      * REGEX-TEST: VERY RARE DROP! (4x Hamster Wheel) (+164 Magic Find)
      * REGEX-TEST: CRAZY RARE DROP! (Enchanted Book (Bobbin' Time V)) (+164 Magic Find)
+     * REGEX-TEST: RARE DROP! ☠ Fine Onyx Gemstone (+150 Magic Find)
      * REGEX-FAIL: Guild > [MVP+] Someone: RARE DROP! (Golden Tooth)
      */
     private val dropPattern by patternGroup.pattern(
         "drop",
-        "^(?:[A-Z]+ )+DROP! \\((?:(?<amount>[\\d,]+)x )?(?<item>.+?)\\)(?: \\(.*\\))?$",
+        "^(?:[A-Z]+ )+DROP! \\(?(?:(?<amount>[\\d,]+)x )?(?<item>.+?)\\)?(?: \\(\\+.*\\))?$",
     )
 
     /**

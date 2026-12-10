@@ -18,6 +18,15 @@ object DoubleOrNothingDropText {
     private val itemPartPattern by patternGroup.pattern("itempart", "DROP!.*?§7\\((?<item>.+?)§7\\)")
 
     /**
+     * Gemstones have no parentheses around the item.
+     * REGEX-TEST: §6§lRARE DROP! §r§5☠ Fine Onyx Gemstone §r§b(+150 Magic Find)
+     */
+    private val plainItemPartPattern by patternGroup.pattern(
+        "itempart.plain",
+        "DROP! (?<item>(?:§.)*[^(§].*?)(?: ?(?:§.)*\\((?:§.)*\\+.*)?$",
+    )
+
+    /**
      * WRAPPED-REGEX-TEST: "    §r§9Tungsten Plate §r§8x2"
      * WRAPPED-REGEX-TEST: "    §r§9Blue Goblin Egg §r§8x4 "
      * WRAPPED-REGEX-TEST: "    §r§fEnchanted Book (Ice Cold I§r§f)"
@@ -32,8 +41,9 @@ object DoubleOrNothingDropText {
     private val formatCode = Regex("§[0-9a-fA-Fr]")
 
     fun rewrite(formatted: String, doubled: Boolean): String? {
-        val matcher = itemPartPattern.matcher(formatted)
-        if (!matcher.find()) return null
+        val matcher = itemPartPattern.matcher(formatted).takeIf { it.find() }
+            ?: plainItemPartPattern.matcher(formatted).takeIf { it.find() }
+            ?: return null
         val text = matcher.group("item")
         val match = amount.find(text)
         val head = match?.let { text.substring(0, it.range.first) } ?: "§8"

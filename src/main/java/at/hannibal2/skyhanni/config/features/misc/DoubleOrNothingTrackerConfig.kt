@@ -44,24 +44,19 @@ class DoubleOrNothingTrackerConfig {
     var showResults: Boolean = true
 
     @Expose
-    @ConfigOption(name = "Hide Roll Messages", desc = "Hide JACKPOT/WOMP WOMP messages below the hide value.")
+    @ConfigOption(name = "Hide Roll Messages", desc = "Hide JACKPOT/WOMP WOMP messages below the expensive value.")
     @ConfigEditorBoolean
     var hideRollMessages: Boolean = true
 
     @Expose
-    @ConfigOption(name = "Hide Value", desc = "Hide roll messages worth less than this, in millions of coins.")
-    @ConfigEditorSlider(minValue = 0f, maxValue = 50f, minStep = 0.1f)
-    var hideBelowMillions: Double = 5.0
-
-    @Expose
-    @ConfigOption(name = "Deleted Title", desc = "Show a title for deleted drops above the title value.")
+    @ConfigOption(name = "Deleted Title", desc = "Show a title for deleted drops above the expensive value.")
     @ConfigEditorBoolean
     var deletedTitle: Boolean = false
 
     @Expose
-    @ConfigOption(name = "Title Value", desc = "Show the title for deleted drops worth at least this, in millions of coins.")
+    @ConfigOption(name = "Expensive Value", desc = "Rolls worth at least this keep their message and get the title, in millions of coins.")
     @ConfigEditorSlider(minValue = 0f, maxValue = 50f, minStep = 0.1f)
-    var deletedTitleMillions: Double = 1.0
+    var expensiveMillions: Double = 5.0
 
     @Expose
     @ConfigOption(name = "Tracker Settings", desc = "")

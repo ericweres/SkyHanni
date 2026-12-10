@@ -125,8 +125,22 @@ class DoubleOrNothingDropTextTest {
         assertEquals("Dwarven O's Metallic Minis", DoubleOrNothingDropText.withoutSymbol("Dwarven O's Metallic Minis"))
     }
 
+    private val gemstone = "§6§lRARE DROP! §r§5☠ Fine Onyx Gemstone §r§b(+150 Magic Find)"
+
+    @Test
+    fun `gemstone drop without parentheses`() {
+        assertEquals(
+            "§6§lRARE DROP! §81x → §a2x §r§5☠ Fine Onyx Gemstone §r§b(+150 Magic Find)",
+            DoubleOrNothingDropText.rewrite(gemstone, doubled = true),
+        )
+        assertEquals(
+            "§6§lRARE DROP! §81x → §c0x §m§r§m§5§m☠ Fine Onyx Gemstone §r§b(+150 Magic Find)",
+            DoubleOrNothingDropText.rewrite(gemstone, doubled = false),
+        )
+    }
+
     @Test
     fun `message without item part is left alone`() {
-        assertNull(DoubleOrNothingDropText.rewrite("§6§lRARE DROP! Something", doubled = true))
+        assertNull(DoubleOrNothingDropText.rewrite("§6§lRARE DROP!", doubled = true))
     }
 }
