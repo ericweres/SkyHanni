@@ -41,31 +41,33 @@ object DoubleOrNothingMessages {
     )
 
     /**
-     * WRAPPED-REGEX-TEST: "  VANGUARD CORPSE LOOT!"
+     * WRAPPED-REGEX-TEST: "  VANGUARD CORPSE LOOT! "
      * WRAPPED-REGEX-TEST: "  GOLD CHEST REWARDS"
      * WRAPPED-REGEX-TEST: "  EMERALD CHEST REWARDS"
      * REGEX-FAIL: Guild > [MVP+] Someone: VANGUARD CORPSE LOOT!
      */
-    private val summaryStartPattern by patternGroup.pattern("summary.start", "^ *(?:[A-Z]+ )+(?:CORPSE LOOT!|CHEST REWARDS)$")
+    private val summaryStartPattern by patternGroup.pattern("summary.start", "^ *(?:[A-Z]+ )+(?:CORPSE LOOT!|CHEST REWARDS) *$")
 
     /**
      * REGEX-TEST: ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬
      */
-    private val summaryEndPattern by patternGroup.pattern("summary.end", "^▬{20,}$")
+    private val summaryEndPattern by patternGroup.pattern("summary.end", "^▬{20,} *$")
 
     /**
      * WRAPPED-REGEX-TEST: "    Glacite Powder x63,605"
+     * WRAPPED-REGEX-TEST: "    Glacite Powder x63,061 "
      * WRAPPED-REGEX-FAIL: "    Tungsten Plate x2"
      */
-    private val summaryPowderPattern by patternGroup.pattern("summary.powder", "^ {2,}Glacite Powder x[\\d,]+$")
+    private val summaryPowderPattern by patternGroup.pattern("summary.powder", "^ {2,}Glacite Powder x[\\d,]+ *$")
 
     /**
      * WRAPPED-REGEX-TEST: "    Tungsten Plate x2"
+     * WRAPPED-REGEX-TEST: "    Blue Goblin Egg x4 "
      * WRAPPED-REGEX-TEST: "    Glacite Powder x63,605"
      * WRAPPED-REGEX-TEST: "    Enchanted Book (Ice Cold I)"
      * WRAPPED-REGEX-FAIL: "[Sacks] +2 items, -1 item. (Last 5s.)"
      */
-    private val summaryItemPattern by patternGroup.pattern("summary.item", "^ {2,}(?<name>.+?)(?: x(?<amount>[\\d,]+))?$")
+    private val summaryItemPattern by patternGroup.pattern("summary.item", "^ {2,}(?<name>.+?)(?: x(?<amount>[\\d,]+))? *$")
 
     private val pending = mutableListOf<DoubleOrNothingRoll>()
     private var lastRoll = SimpleTimeMark.farPast()

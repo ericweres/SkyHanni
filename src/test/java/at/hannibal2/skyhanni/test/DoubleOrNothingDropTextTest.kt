@@ -111,6 +111,14 @@ class DoubleOrNothingDropTextTest {
     }
 
     @Test
+    fun `reward line with a trailing space`() {
+        assertEquals(
+            "    §l§r§l§9§lBlue Goblin Egg §r§8x4 → §a§lx8",
+            DoubleOrNothingDropText.rewriteSummaryLine("    §r§9Blue Goblin Egg §r§8x4 ", 4, 8),
+        )
+    }
+
+    @Test
     fun `leading symbol is dropped`() {
         assertEquals("Flawless Aquamarine Gemstone", DoubleOrNothingDropText.withoutSymbol("⸕ Flawless Aquamarine Gemstone"))
         assertEquals("Dwarven O's Metallic Minis", DoubleOrNothingDropText.withoutSymbol("Dwarven O's Metallic Minis"))

@@ -121,12 +121,16 @@ object DoubleOrNothingTracker {
             tracker.modify { if (roll.doubled) it.timesDoubled++ else it.timesDeleted++ }
             val internalName = roll.internalName ?: return@map null
             val coins = rollValue(internalName, roll.amount)
-            if (roll.doubled) addDoubled(internalName, roll.amount) else addDeleted(internalName, roll.amount, coins)
+            if (roll.doubled) addDoubled(internalName, roll.amount) else addDeleted(internalName, roll.amount)
             coins
         }
         val allCheap = values.all { it != null && it < config.hideBelowMillions * 1_000_000 }
         val hidden = config.hideRollMessages && allCheap
         if (hidden) event.blockedReason = "double_or_nothing_cheap"
+        for ((roll, coins) in rolls.zip(values)) {
+            val internalName = roll.internalName ?: continue
+            if (!roll.doubled) sendDeletedTitle(internalName, roll.amount, coins, withChat = hidden)
+        }
         if (config.showResults) DoubleOrNothingMessages.onRolls(rolls)
     }
 
@@ -137,14 +141,17 @@ object DoubleOrNothingTracker {
         tracker.modify { it.addDoubled(internalName, amount, hiddenInTotal) }
     }
 
-    private fun addDeleted(internalName: NeuInternalName, amount: Int, coins: Double?) {
+    // The chat line only replaces a hidden WOMP WOMP line, a visible one already says the same.
+    private fun sendDeletedTitle(internalName: NeuInternalName, amount: Int, coins: Double?, withChat: Boolean) {
         // Unknown prices right after login would otherwise put a title on every cheap delete.
-        if (config.deletedTitle && coins != null && coins >= config.deletedTitleMillions * 1_000_000) {
-            val amountText = if (amount > 1) "§8${amount.addSeparators()}x " else ""
-            val text = "$amountText${internalName.repoItemName} §7(§6${coins.shortFormat()}§7)"
-            TitleManager.sendTitle("§c- $text", weight = coins)
-            ChatUtils.chat("§cDouble or Nothing deleted: $text")
-        }
+        if (!config.deletedTitle || coins == null || coins < config.deletedTitleMillions * 1_000_000) return
+        val amountText = if (amount > 1) "§8${amount.addSeparators()}x " else ""
+        val text = "$amountText${internalName.repoItemName} §7(§6${coins.shortFormat()}§7)"
+        TitleManager.sendTitle("§c- $text", weight = coins)
+        if (withChat) ChatUtils.chat("§cDouble or Nothing deleted: $text")
+    }
+
+    private fun addDeleted(internalName: NeuInternalName, amount: Int) {
         val hiddenInTotal = ProfileStorageData.profileSpecific?.doubleOrNothingTracker
             ?.deletedItems?.get(internalName)?.hidden ?: false
         tracker.modify { it.addDeleted(internalName, amount, hiddenInTotal) }

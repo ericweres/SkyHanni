@@ -19,11 +19,12 @@ object DoubleOrNothingDropText {
 
     /**
      * WRAPPED-REGEX-TEST: "    §r§9Tungsten Plate §r§8x2"
+     * WRAPPED-REGEX-TEST: "    §r§9Blue Goblin Egg §r§8x4 "
      * WRAPPED-REGEX-TEST: "    §r§fEnchanted Book (Ice Cold I§r§f)"
      */
     private val summaryLinePattern by patternGroup.pattern(
         "summaryline",
-        "^(?<indent> {2,})(?<name>.+?)(?: ?(?:§.)*x[\\d,]+)?(?:§.)*$",
+        "^(?<indent> {2,})(?<name>.+?)(?: ?(?:§.)*x[\\d,]+)?(?:§.| )*$",
     )
 
     // Not right after §, or the 8 of a §8 color code would become part of the amount.
