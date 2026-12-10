@@ -115,10 +115,24 @@ class DoubleOrNothingDropTextTest {
         assertEquals(1, DoubleOrNothingDropText.rollsForLine(rolls - first.toSet(), shown = 2, listsResult = true).size)
     }
 
+    // Refined Umber x2: one doubled (1 to 2) and one deleted, Hypixel shows a single line.
     @Test
-    fun `corpse deleted book does not join a doubled book line`() {
-        val rolls = listOf(book(true), book(false))
-        assertEquals(listOf(rolls[0]), DoubleOrNothingDropText.rollsForLine(rolls, shown = 2, listsResult = true))
+    fun `corpse merged line takes doubled and deleted rolls`() {
+        val rolls = listOf(DoubleOrNothingRoll(true, null, 1, "Refined Umber"), DoubleOrNothingRoll(false, null, 1, "Refined Umber"))
+        assertEquals(rolls, DoubleOrNothingDropText.rollsForLine(rolls, shown = 2, listsResult = true))
+        assertEquals(2 to 2, DoubleOrNothingDropText.beforeAndAfter(2, gained = 1, lost = 1, listsResult = true))
+    }
+
+    // Glacite Amalgamation drops as 4x and 2x, Hypixel lists the sum.
+    @Test
+    fun `corpse merged stack of two drops`() {
+        fun amalgamation(doubled: Boolean, amount: Int) = DoubleOrNothingRoll(doubled, null, amount, "Glacite Amalgamation")
+        val bothDoubled = listOf(amalgamation(true, 4), amalgamation(true, 2))
+        assertEquals(bothDoubled, DoubleOrNothingDropText.rollsForLine(bothDoubled, shown = 12, listsResult = true))
+        assertEquals(6 to 12, DoubleOrNothingDropText.beforeAndAfter(12, gained = 6, lost = 0, listsResult = true))
+        val oneDeleted = listOf(amalgamation(true, 4), amalgamation(false, 2))
+        assertEquals(oneDeleted, DoubleOrNothingDropText.rollsForLine(oneDeleted, shown = 8, listsResult = true))
+        assertEquals(6 to 8, DoubleOrNothingDropText.beforeAndAfter(8, gained = 4, lost = 2, listsResult = true))
     }
 
     @Test
