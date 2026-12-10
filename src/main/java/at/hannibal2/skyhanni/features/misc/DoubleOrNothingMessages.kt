@@ -54,6 +54,12 @@ object DoubleOrNothingMessages {
     private val summaryEndPattern by patternGroup.pattern("summary.end", "^▬{20,}$")
 
     /**
+     * WRAPPED-REGEX-TEST: "    Glacite Powder x63,605"
+     * WRAPPED-REGEX-FAIL: "    Tungsten Plate x2"
+     */
+    private val summaryPowderPattern by patternGroup.pattern("summary.powder", "^ {2,}Glacite Powder x[\\d,]+$")
+
+    /**
      * WRAPPED-REGEX-TEST: "    Tungsten Plate x2"
      * WRAPPED-REGEX-TEST: "    Glacite Powder x63,605"
      * WRAPPED-REGEX-TEST: "    Enchanted Book (Ice Cold I)"
@@ -113,15 +119,22 @@ object DoubleOrNothingMessages {
             return
         }
         if (!inSummary || message.isBlank()) return
+        // Corpse loot no longer lists deleted items. They go above the powder, which comes last, or else above the bar.
+        if (summaryPowderPattern.matches(message)) {
+            addMissingAbove(event)
+            return
+        }
         summaryItemPattern.matchMatcher(message) {
             val name = group("name").normalized()
             val shown = groupOrNull("amount")?.formatInt() ?: 1
             markSummaryLine(event, name, shown)
             return
         }
-        // Corpse loot no longer lists deleted items, so they go above its closing bar.
         inSummary = false
-        if (!summaryEndPattern.matches(message)) return
+        if (summaryEndPattern.matches(message)) addMissingAbove(event)
+    }
+
+    private fun addMissingAbove(event: SkyHanniChatEvent.Modify) {
         val extra = hiddenResults().map { "    $it" }
         pending.clear()
         if (extra.isEmpty()) return
