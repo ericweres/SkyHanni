@@ -7,11 +7,10 @@ import at.hannibal2.skyhanni.config.commands.CommandRegistrationEvent
 import at.hannibal2.skyhanni.config.features.misc.DoubleOrNothingTrackerConfig.ListMode
 import at.hannibal2.skyhanni.data.ItemAddManager
 import at.hannibal2.skyhanni.data.ProfileStorageData
-import at.hannibal2.skyhanni.data.bazaar.HypixelBazaarFetcher
-import at.hannibal2.skyhanni.data.title.TitleManager
 import at.hannibal2.skyhanni.events.ConfigLoadEvent
 import at.hannibal2.skyhanni.events.ItemAddEvent
 import at.hannibal2.skyhanni.events.chat.SkyHanniChatEvent
+import at.hannibal2.skyhanni.features.inventory.bazaar.BazaarApi
 import at.hannibal2.skyhanni.skyhannimodule.SkyHanniModule
 import at.hannibal2.skyhanni.utils.ChatUtils
 import at.hannibal2.skyhanni.utils.ConditionalUtils
@@ -124,17 +123,11 @@ object DoubleOrNothingTracker {
             if (roll.doubled) addDoubled(internalName, roll.amount) else addDeleted(internalName, roll.amount)
             coins
         }
-        val expensive = config.expensiveMillions * 1_000_000
-        val titles = if (config.deletedTitle) expensiveDeletes(rolls, values, expensive) else emptyList()
-        val allCheap = values.all { it != null && it < expensive }
-        // Each title comes with a SkyHanni line, which takes the place of the WOMP WOMP line.
+        val allCheap = values.all { it != null && it < config.expensiveMillions * 1_000_000 }
         if (config.hideRollMessages && allCheap) event.blockedReason = "double_or_nothing_cheap"
-        else if (titles.size == rolls.size) event.blockedReason = "double_or_nothing_title"
-        for ((roll, coins) in titles) sendDeletedTitle(roll, coins)
         if (config.showResults) DoubleOrNothingMessages.onRolls(rolls)
     }
 
-    // No title: the drop itself already has one.
     private fun addDoubled(internalName: NeuInternalName, amount: Int) {
         val hidden = isHidden(internalName)
         tracker.modify { it.addDoubled(internalName, amount, hidden) }
@@ -149,23 +142,6 @@ object DoubleOrNothingTracker {
     private fun isHidden(internalName: NeuInternalName): Boolean {
         val total = ProfileStorageData.profileSpecific?.doubleOrNothingTracker ?: return false
         return total.items[internalName]?.hidden ?: total.deletedItems[internalName]?.hidden ?: false
-    }
-
-    // Unknown prices right after login would otherwise put a title on every cheap delete.
-    private fun expensiveDeletes(
-        rolls: List<DoubleOrNothingRoll>,
-        values: List<Double?>,
-        expensive: Double,
-    ): List<Pair<DoubleOrNothingRoll, Double>> = rolls.zip(values).mapNotNull { (roll, coins) ->
-        if (roll.doubled || roll.internalName == null || coins == null || coins < expensive) null else roll to coins
-    }
-
-    private fun sendDeletedTitle(roll: DoubleOrNothingRoll, coins: Double) {
-        val internalName = roll.internalName ?: return
-        val amountText = if (roll.amount > 1) "§8${roll.amount.addSeparators()}x " else ""
-        val text = "$amountText${internalName.repoItemName} §c-${coins.shortFormat()}"
-        TitleManager.sendTitle(text, weight = coins)
-        ChatUtils.notifyOrDisable("§eDouble or Nothing deleted $text", config::deletedTitle)
     }
 
     @HandleEvent
@@ -183,7 +159,7 @@ object DoubleOrNothingTracker {
 
     // Null until bazaar prices are loaded, or expensive items would only get their NPC price.
     private fun rollValue(internalName: NeuInternalName, amount: Int): Double? {
-        if (HypixelBazaarFetcher.latestProductInformation.isEmpty()) return null
+        if (!BazaarApi.hasBazaarData()) return null
         return tracker.getPricePerOrNull(internalName)?.takeIf { it > 0 }?.times(amount)
     }
 

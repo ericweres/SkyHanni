@@ -120,6 +120,9 @@ object BazaarApi {
 
     fun NeuInternalName.getBazaarData(): BazaarData? = HypixelBazaarFetcher.latestProductInformation[this]
 
+    /** False until the first bazaar prices are loaded after starting the game. */
+    fun hasBazaarData() = HypixelBazaarFetcher.latestProductInformation.isNotEmpty()
+
     fun NeuInternalName.getBazaarDataOrError(): BazaarData = getBazaarData() ?: run {
         ErrorManager.skyHanniError(
             "Can not find bazaar data for $repoItemName",

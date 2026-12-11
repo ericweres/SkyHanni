@@ -49,12 +49,7 @@ class DoubleOrNothingTrackerConfig {
     var hideRollMessages: Boolean = true
 
     @Expose
-    @ConfigOption(name = "Deleted Title", desc = "Show a title for deleted drops above the expensive value.")
-    @ConfigEditorBoolean
-    var deletedTitle: Boolean = false
-
-    @Expose
-    @ConfigOption(name = "Expensive Value", desc = "Rolls worth at least this keep their message and get the title, in millions of coins.")
+    @ConfigOption(name = "Expensive Value", desc = "Rolls worth at least this keep their message, in millions of coins.")
     @ConfigEditorSlider(minValue = 0f, maxValue = 50f, minStep = 0.1f)
     var expensiveMillions: Double = 5.0
 
