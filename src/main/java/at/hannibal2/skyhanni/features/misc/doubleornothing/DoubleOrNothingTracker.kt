@@ -10,7 +10,6 @@ import at.hannibal2.skyhanni.data.ProfileStorageData
 import at.hannibal2.skyhanni.events.ConfigLoadEvent
 import at.hannibal2.skyhanni.events.ItemAddEvent
 import at.hannibal2.skyhanni.events.chat.SkyHanniChatEvent
-import at.hannibal2.skyhanni.features.inventory.bazaar.BazaarApi
 import at.hannibal2.skyhanni.skyhannimodule.SkyHanniModule
 import at.hannibal2.skyhanni.utils.ChatUtils
 import at.hannibal2.skyhanni.utils.ConditionalUtils
@@ -157,11 +156,8 @@ object DoubleOrNothingTracker {
         ConditionalUtils.onToggle(config.listMode) { tracker.update() }
     }
 
-    // Null until bazaar prices are loaded, or expensive items would only get their NPC price.
-    private fun rollValue(internalName: NeuInternalName, amount: Int): Double? {
-        if (!BazaarApi.hasBazaarData()) return null
-        return tracker.getPricePerOrNull(internalName)?.takeIf { it > 0 }?.times(amount)
-    }
+    private fun rollValue(internalName: NeuInternalName, amount: Int): Double? =
+        tracker.getPricePerOrNull(internalName)?.takeIf { it > 0 }?.times(amount)
 
     // One message can hold several rolls but nothing else, so a roll quoted in guild or party chat does not count.
     private fun readRolls(message: String): List<DoubleOrNothingRoll>? {
