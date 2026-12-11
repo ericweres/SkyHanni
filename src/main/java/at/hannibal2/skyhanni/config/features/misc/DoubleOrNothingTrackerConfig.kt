@@ -44,14 +44,14 @@ class DoubleOrNothingTrackerConfig {
     var showResults: Boolean = true
 
     @Expose
-    @ConfigOption(name = "Hide Roll Messages", desc = "Hide JACKPOT/WOMP WOMP messages below the expensive value.")
+    @ConfigOption(name = "Hide Roll Messages", desc = "Hide JACKPOT/WOMP WOMP messages below the minimum price.")
     @ConfigEditorBoolean
     var hideRollMessages: Boolean = true
 
     @Expose
-    @ConfigOption(name = "Expensive Value", desc = "Rolls worth at least this keep their message, in millions of coins.")
-    @ConfigEditorSlider(minValue = 0f, maxValue = 50f, minStep = 0.1f)
-    var expensiveMillions: Double = 5.0
+    @ConfigOption(name = "Minimum Price", desc = "Roll messages for drops below this price are hidden.")
+    @ConfigEditorSlider(minValue = 1f, maxValue = 20000000f, minStep = 1f)
+    var minimumPrice: Int = 5000000
 
     @Expose
     @ConfigOption(name = "Tracker Settings", desc = "")
