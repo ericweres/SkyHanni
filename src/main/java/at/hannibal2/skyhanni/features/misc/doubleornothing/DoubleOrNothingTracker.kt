@@ -197,12 +197,13 @@ object DoubleOrNothingTracker {
         return rolls
     }
 
-    // "[Lvl 1] Hound": only the color of the name tells the rarity.
+    // "[Lvl 1] Hound": only the color of the name tells the rarity. The plain name only works for pets with one rarity.
     private fun petInternalName(pet: String, formatted: String): NeuInternalName? {
         val before = formatted.substringBefore(pet, missingDelimiterValue = "")
-        val colorCode = before.windowed(2).lastOrNull { it[0] == '§' && it[1] in "0123456789abcdef" }?.get(1) ?: return null
-        val rarity = LorenzRarity.getByColorCode(colorCode) ?: return null
-        return PetUtils.petWithRarityToInternalName(pet, rarity).takeIf { PetUtils.isKnownPetInternalName(it) }
+        val colorCode = before.windowed(2).lastOrNull { it[0] == '§' && it[1] in "0123456789abcdef" }?.get(1)
+        val rarity = colorCode?.let { LorenzRarity.getByColorCode(it) }
+        return rarity?.let { PetUtils.petWithRarityToInternalName(pet, it) }?.takeIf { PetUtils.isKnownPetInternalName(it) }
+            ?: NeuInternalName.fromItemNameOrNull(pet)?.takeIf { PetUtils.isKnownPetInternalName(it) }
     }
 
     private fun drawDisplay(data: Data): List<Searchable> = buildList {
