@@ -17,13 +17,16 @@ import at.hannibal2.skyhanni.utils.InventoryUtils
 import at.hannibal2.skyhanni.utils.ItemPriceUtils.formatCoin
 import at.hannibal2.skyhanni.utils.ItemUtils.getInternalName
 import at.hannibal2.skyhanni.utils.ItemUtils.repoItemName
+import at.hannibal2.skyhanni.utils.LorenzRarity
 import at.hannibal2.skyhanni.utils.NeuInternalName
 import at.hannibal2.skyhanni.utils.NeuInternalName.Companion.toInternalName
 import at.hannibal2.skyhanni.utils.NumberUtil.addSeparators
 import at.hannibal2.skyhanni.utils.NumberUtil.formatInt
 import at.hannibal2.skyhanni.utils.NumberUtil.formatPercentage
 import at.hannibal2.skyhanni.utils.NumberUtil.shortFormat
+import at.hannibal2.skyhanni.utils.PetUtils
 import at.hannibal2.skyhanni.utils.RegexUtils.groupOrNull
+import at.hannibal2.skyhanni.utils.RegexUtils.matchMatcher
 import at.hannibal2.skyhanni.utils.SimpleTimeMark
 import at.hannibal2.skyhanni.utils.SkyBlockUtils
 import at.hannibal2.skyhanni.utils.StringUtils
@@ -51,6 +54,7 @@ object DoubleOrNothingTracker {
      * REGEX-TEST: JACKPOT! You just DOUBLED a Wolf Tooth x192!
      * REGEX-TEST: JACKPOT! You just DOUBLED a Enchanted Fig Log!
      * REGEX-TEST: JACKPOT! You just DOUBLED an Necron's Handle!
+     * REGEX-TEST: JACKPOT! You just DOUBLED a [Lvl 1] Hound!
      * REGEX-TEST: JACKPOT! You just DOUBLED a Enchanted Gold x1,234!
      * REGEX-TEST: WOMP WOMP! You just DELETED a Enchanted Acacia Log!
      * REGEX-TEST: WOMP WOMP! You just DELETED a Wolf Tooth x120!
@@ -60,6 +64,13 @@ object DoubleOrNothingTracker {
         "roll",
         "(?:JACKPOT|WOMP WOMP)! You just (?<result>DOUBLED|DELETED) an? (?<item>.+?)(?: x(?<amount>[\\d,]+))?!",
     )
+
+    /**
+     * REGEX-TEST: [Lvl 1] Hound
+     * REGEX-TEST: [Lvl 100] Golden Dragon
+     * REGEX-FAIL: Hound Pet
+     */
+    private val petPattern by patternGroup.pattern("roll.pet", "^\\[Lvl \\d+\\] (?<pet>.+)$")
 
     private val HELMET = "HIGH_CLASS_ARCHFIEND_HELMET".toInternalName()
 
@@ -114,7 +125,7 @@ object DoubleOrNothingTracker {
     @HandleEvent
     private fun onChat(event: SkyHanniChatEvent.Allow) {
         if (!isEnabled()) return
-        val rolls = readRolls(event.cleanMessage) ?: return
+        val rolls = readRolls(event.cleanMessage, event.message) ?: return
         val values = rolls.map { roll ->
             tracker.modify { if (roll.doubled) it.timesDoubled++ else it.timesDeleted++ }
             val internalName = roll.internalName ?: return@map null
@@ -160,7 +171,7 @@ object DoubleOrNothingTracker {
         tracker.getPricePerOrNull(internalName)?.takeIf { it > 0 }?.times(amount)
 
     // One message can hold several rolls but nothing else, so a roll quoted in guild or party chat does not count.
-    private fun readRolls(message: String): List<DoubleOrNothingRoll>? {
+    private fun readRolls(message: String, formatted: String): List<DoubleOrNothingRoll>? {
         val matcher = rollPattern.matcher(message)
         val rolls = mutableListOf<DoubleOrNothingRoll>()
         var end = 0
@@ -169,6 +180,12 @@ object DoubleOrNothingTracker {
             end = matcher.end()
             val amount = matcher.groupOrNull("amount")?.formatInt() ?: 1
             val item = matcher.group("item")
+            petPattern.matchMatcher(item) {
+                val pet = group("pet")
+                // Called "Hound Pet" in the drop message.
+                rolls.add(DoubleOrNothingRoll(matcher.group("result") == "DOUBLED", petInternalName(pet, formatted), amount, "$pet Pet"))
+                continue
+            }
             // With its symbol ("⸕ Flawless Aquamarine Gemstone") a gemstone can resolve to the gemstone collection.
             val stripped = DoubleOrNothingDropText.withoutSymbol(item)
             val withoutSymbol = stripped.takeIf { it != item }?.let { NeuInternalName.fromItemNameOrNull(it) }
@@ -178,6 +195,14 @@ object DoubleOrNothingTracker {
         }
         if (rolls.isEmpty() || message.substring(end).isNotBlank()) return null
         return rolls
+    }
+
+    // "[Lvl 1] Hound": only the color of the name tells the rarity.
+    private fun petInternalName(pet: String, formatted: String): NeuInternalName? {
+        val before = formatted.substringBefore(pet, missingDelimiterValue = "")
+        val colorCode = before.windowed(2).lastOrNull { it[0] == '§' && it[1] in "0123456789abcdef" }?.get(1) ?: return null
+        val rarity = LorenzRarity.getByColorCode(colorCode) ?: return null
+        return PetUtils.petWithRarityToInternalName(pet, rarity).takeIf { PetUtils.isKnownPetInternalName(it) }
     }
 
     private fun drawDisplay(data: Data): List<Searchable> = buildList {
