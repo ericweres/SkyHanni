@@ -9,6 +9,7 @@ import at.hannibal2.skyhanni.skyhannimodule.SkyHanniModule
 import at.hannibal2.skyhanni.utils.ChatUtils
 import at.hannibal2.skyhanni.utils.ChatUtils.passedSinceSent
 import at.hannibal2.skyhanni.utils.ChatUtils.skyhanniCreated
+import at.hannibal2.skyhanni.utils.DelayedRun
 import at.hannibal2.skyhanni.utils.ItemUtils.repoItemName
 import at.hannibal2.skyhanni.utils.NumberUtil.formatInt
 import at.hannibal2.skyhanni.utils.RegexUtils.groupOrNull
@@ -43,7 +44,7 @@ object DoubleOrNothingMessages {
      */
     private val dropPattern by patternGroup.pattern(
         "drop",
-        "^(?:[A-Z]+ )+(?:DROP|REWARD)! \\(?(?:(?<amount>[\\d,]+)x )?(?<item>.+?)\\)?(?: \\(\\+.*\\))?$",
+        "^(?:[A-Z]+ )+(?<type>DROP|REWARD)! \\(?(?:(?<amount>[\\d,]+)x )?(?<item>.+?)\\)?(?: \\(\\+.*\\))?$",
     )
 
     /**
@@ -83,6 +84,13 @@ object DoubleOrNothingMessages {
     // The edit runs next tick, so two rolls of one item must not pick the same message.
     private val claimedDrops = mutableListOf<GuiMessage>()
 
+    // Hypixel sends a reward line twice. With one copy marked, the other would stay as a second line.
+    private class MarkedReward(val text: String, val time: SimpleTimeMark) {
+        var copyHidden = false
+    }
+
+    private val markedRewards = mutableListOf<MarkedReward>()
+
     fun onRolls(rolls: List<DoubleOrNothingRoll>) {
         for (roll in rolls) {
             if (markDropMessage(roll)) continue
@@ -96,6 +104,7 @@ object DoubleOrNothingMessages {
             .takeWhile { it.passedSinceSent() < 3.seconds }
             .lastOrNull { message -> claimedDrops.none { it === message } && isUnmarkedDrop(message, roll) } ?: return false
         claimedDrops.add(target)
+        markedReward(target.cleanText())?.let { hideEarlierCopy(it, target) }
         val tag = if (roll.doubled) " §a(Doubled)" else " §c(Deleted)"
         ChatManager.editMessage(
             replacement = {
@@ -107,7 +116,7 @@ object DoubleOrNothingMessages {
     }
 
     private fun isUnmarkedDrop(message: GuiMessage, roll: DoubleOrNothingRoll): Boolean {
-        val text = message.content.formattedTextCompat().removeColor()
+        val text = message.cleanText()
         if ("(Doubled)" in text || "(Deleted)" in text) return false
         return isDropOf(text, roll)
     }
@@ -119,11 +128,35 @@ object DoubleOrNothingMessages {
 
     // Some rewards, like Fuming Potato Books from dungeon chests, are announced after their roll.
     private fun markLaterDrop(event: SkyHanniChatEvent.Modify): Boolean {
-        val roll = pending.firstOrNull { isDropOf(event.cleanMessage, it) } ?: return false
+        // Read before the replacement, cleanMessage follows the new component.
+        val original = event.cleanMessage
+        val roll = pending.firstOrNull { isDropOf(original, it) } ?: return false
         val text = DoubleOrNothingDropText.rewrite(event.chatComponent.formattedTextCompat(), roll.doubled) ?: return false
         event.replaceComponent(text.asComponent(), "double_or_nothing")
         pending.remove(roll)
+        markedReward(original)
         return true
+    }
+
+    private fun markedReward(text: String): MarkedReward? {
+        if (dropPattern.matchMatcher(text) { group("type") } != "REWARD") return null
+        return MarkedReward(text, SimpleTimeMark.now()).also { markedRewards.add(it) }
+    }
+
+    // A copy that came before the roll is already in chat. Waits a moment, in case another roll claims it.
+    private fun hideEarlierCopy(reward: MarkedReward, marked: GuiMessage) = DelayedRun.runDelayed(250.milliseconds) {
+        if (reward.copyHidden) return@runDelayed
+        ChatManager.deleteMessage("double_or_nothing_duplicate") { message ->
+            (message !== marked && message.passedSinceSent() < 3.seconds && message.cleanText() == reward.text)
+                .also { if (it) reward.copyHidden = true }
+        }
+    }
+
+    @HandleEvent(onlyOnSkyblock = true)
+    private fun onChatAllow(event: SkyHanniChatEvent.Allow) {
+        val reward = markedRewards.firstOrNull { !it.copyHidden && it.text == event.cleanMessage } ?: return
+        reward.copyHidden = true
+        event.blockedReason = "double_or_nothing_duplicate"
     }
 
     // Modify runs after Allow, so the corpse tracker has already read the original line.
@@ -181,6 +214,7 @@ object DoubleOrNothingMessages {
     @HandleEvent
     private fun onTick(event: SkyHanniTickEvent) {
         claimedDrops.clear()
+        markedRewards.removeIf { it.time.passedSince() > 1.seconds }
         if (inSummary) {
             if (summaryStart.passedSince() > 5.seconds) reset()
             return
@@ -209,6 +243,8 @@ object DoubleOrNothingMessages {
                 val after = group.filter { it.doubled }.sumOf { it.amount * 2 }
                 DoubleOrNothingDropText.result(name, before, after)
             }
+
+    private fun GuiMessage.cleanText() = content.formattedTextCompat().removeColor()
 
     private fun String.normalized() = DoubleOrNothingDropText.comparableName(this)
 }
