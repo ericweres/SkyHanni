@@ -16,16 +16,17 @@ object DoubleOrNothingDropText {
      * REGEX-TEST: §9§lVERY RARE DROP! §r§7(§r§84x §r§9Hamster Wheel§r§7) §r§b(§r§b+164 Magic Find§r§b)
      * REGEX-TEST: §9§lVERY RARE DROP! §r§7(§r§f§r§9Golden Tooth§r§7) §r§b(§r§b+164 Magic Find§r§b)
      */
-    private val itemPartPattern by patternGroup.pattern("itempart", "DROP!.*?§7\\((?<item>.+?)§7\\)")
+    private val itemPartPattern by patternGroup.pattern("itempart", "(?:DROP|REWARD)!.*?§7\\((?<item>.+?)§7\\)")
 
     /**
      * Gemstones have no parentheses around the item.
      * REGEX-TEST: §6§lRARE DROP! §r§5☠ Fine Onyx Gemstone §r§b(+150 Magic Find)
      * REGEX-TEST: §6§lRARE DROP! §r§fHound Pet §r§b(§r§b+173 Magic Find§r§b)
+     * REGEX-TEST: §r§6§lRARE REWARD! §r§5Fuming Potato Book
      */
     private val plainItemPartPattern by patternGroup.pattern(
         "itempart.plain",
-        "DROP! (?<item>(?:§.)*[^(§].*?)(?: ?(?:§.)*\\((?:§.)*\\+.*)?$",
+        "(?:DROP|REWARD)! (?<item>(?:§.)*[^(§].*?)(?: ?(?:§.)*\\((?:§.)*\\+.*)?$",
     )
 
     /**

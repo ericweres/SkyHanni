@@ -38,11 +38,12 @@ object DoubleOrNothingMessages {
      * REGEX-TEST: RARE DROP! ☠ Fine Onyx Gemstone (+150 Magic Find)
      * REGEX-TEST: RARE DROP! Hound Pet (+173 Magic Find)
      * REGEX-TEST: CRAZY RARE DROP! (Critical VI) (+143 Magic Find)
+     * REGEX-TEST: RARE REWARD! Fuming Potato Book
      * REGEX-FAIL: Guild > [MVP+] Someone: RARE DROP! (Golden Tooth)
      */
     private val dropPattern by patternGroup.pattern(
         "drop",
-        "^(?:[A-Z]+ )+DROP! \\(?(?:(?<amount>[\\d,]+)x )?(?<item>.+?)\\)?(?: \\(\\+.*\\))?$",
+        "^(?:[A-Z]+ )+(?:DROP|REWARD)! \\(?(?:(?<amount>[\\d,]+)x )?(?<item>.+?)\\)?(?: \\(\\+.*\\))?$",
     )
 
     /**
@@ -108,10 +109,21 @@ object DoubleOrNothingMessages {
     private fun isUnmarkedDrop(message: GuiMessage, roll: DoubleOrNothingRoll): Boolean {
         val text = message.content.formattedTextCompat().removeColor()
         if ("(Doubled)" in text || "(Deleted)" in text) return false
-        return dropPattern.matchMatcher(text) {
-            val amount = groupOrNull("amount")?.formatInt() ?: 1
-            amount == roll.amount && group("item").normalized() == roll.name.normalized()
-        } ?: false
+        return isDropOf(text, roll)
+    }
+
+    private fun isDropOf(text: String, roll: DoubleOrNothingRoll): Boolean = dropPattern.matchMatcher(text) {
+        val amount = groupOrNull("amount")?.formatInt() ?: 1
+        amount == roll.amount && group("item").normalized() == roll.name.normalized()
+    } ?: false
+
+    // Some rewards, like Fuming Potato Books from dungeon chests, are announced after their roll.
+    private fun markLaterDrop(event: SkyHanniChatEvent.Modify): Boolean {
+        val roll = pending.firstOrNull { isDropOf(event.cleanMessage, it) } ?: return false
+        val text = DoubleOrNothingDropText.rewrite(event.chatComponent.formattedTextCompat(), roll.doubled) ?: return false
+        event.replaceComponent(text.asComponent(), "double_or_nothing")
+        pending.remove(roll)
+        return true
     }
 
     // Modify runs after Allow, so the corpse tracker has already read the original line.
@@ -119,6 +131,7 @@ object DoubleOrNothingMessages {
     private fun onChat(event: SkyHanniChatEvent.Modify) {
         if (pending.isEmpty() && !inSummary) return
         val message = event.cleanMessage
+        if (markLaterDrop(event)) return
         summaryStartPattern.matchMatcher(message) {
             inSummary = true
             summaryStart = SimpleTimeMark.now()

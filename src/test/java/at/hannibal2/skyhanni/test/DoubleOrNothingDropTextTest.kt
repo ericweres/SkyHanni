@@ -164,6 +164,14 @@ class DoubleOrNothingDropTextTest {
     }
 
     @Test
+    fun `doubled dungeon reward without magic find`() {
+        assertEquals(
+            "§r§6§lRARE REWARD! §81x → §a2x §r§5Fuming Potato Book",
+            DoubleOrNothingDropText.rewrite("§r§6§lRARE REWARD! §r§5Fuming Potato Book", doubled = true),
+        )
+    }
+
+    @Test
     fun `book roll matches the drop message with only the enchant`() {
         assertEquals("Critical VI", DoubleOrNothingDropText.comparableName("Enchanted Book (Critical VI)"))
         assertEquals("Critical VI", DoubleOrNothingDropText.comparableName("Critical VI"))
