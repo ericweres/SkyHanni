@@ -20,6 +20,7 @@ object DoubleOrNothingDropText {
     /**
      * Gemstones have no parentheses around the item.
      * REGEX-TEST: §6§lRARE DROP! §r§5☠ Fine Onyx Gemstone §r§b(+150 Magic Find)
+     * REGEX-TEST: §6§lRARE DROP! §r§fHound Pet §r§b(§r§b+173 Magic Find§r§b)
      */
     private val plainItemPartPattern by patternGroup.pattern(
         "itempart.plain",
@@ -44,6 +45,11 @@ object DoubleOrNothingDropText {
      */
     private val amountPattern by patternGroup.pattern("amount", "(?<!§)(?<amount>\\d[\\d,]*)x ")
     private val formatCode = Regex("§[0-9a-fA-Fr]")
+
+    /** The last color code before [name], e.g. the rarity color of a pet name. */
+    fun colorBefore(formatted: String, name: String): Char? =
+        formatted.substringBefore(name, missingDelimiterValue = "")
+            .windowed(2).lastOrNull { it[0] == '§' && it[1] in "0123456789abcdef" }?.get(1)
 
     fun rewrite(formatted: String, doubled: Boolean): String? {
         val matcher = itemPartPattern.matcher(formatted).takeIf { it.find() }

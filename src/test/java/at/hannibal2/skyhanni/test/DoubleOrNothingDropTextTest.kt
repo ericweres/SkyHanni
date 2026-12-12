@@ -147,6 +147,22 @@ class DoubleOrNothingDropTextTest {
         assertEquals(listOf(rolls[0]), DoubleOrNothingDropText.rollsForLine(rolls, shown = 1, listsResult = false))
     }
 
+    // Pets drop as "[Lvl 1] Hound", only the name color tells the rarity.
+    @Test
+    fun `pet rarity color comes from the roll line`() {
+        val roll = "§c§lWOMP WOMP! §r§r§r§eYou just §r§c§lDELETED §r§r§r§ea §r§7[Lvl 1] §r§fHound§r§e!"
+        assertEquals('f', DoubleOrNothingDropText.colorBefore(roll, "Hound"))
+        assertNull(DoubleOrNothingDropText.colorBefore(roll, "Wolf"))
+    }
+
+    @Test
+    fun `deleted pet drop is crossed out`() {
+        assertEquals(
+            "§6§lRARE DROP! §81x → §c0x §m§r§m§f§mHound Pet§r §r§b(§r§b+173 Magic Find§r§b)",
+            DoubleOrNothingDropText.rewrite("§6§lRARE DROP! §r§fHound Pet §r§b(§r§b+173 Magic Find§r§b)", doubled = false),
+        )
+    }
+
     @Test
     fun `chest reward line keeps its own indent`() {
         assertEquals(
