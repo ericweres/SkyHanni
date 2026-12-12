@@ -164,6 +164,21 @@ class DoubleOrNothingDropTextTest {
     }
 
     @Test
+    fun `book roll matches the drop message with only the enchant`() {
+        assertEquals("Critical VI", DoubleOrNothingDropText.comparableName("Enchanted Book (Critical VI)"))
+        assertEquals("Critical VI", DoubleOrNothingDropText.comparableName("Critical VI"))
+        assertEquals("Flawless Aquamarine Gemstone", DoubleOrNothingDropText.comparableName("⸕ Flawless Aquamarine Gemstone"))
+    }
+
+    @Test
+    fun `doubled book drop`() {
+        assertEquals(
+            "§d§lCRAZY RARE DROP! §r§7(§81x → §a2x §r§9Critical VI§r§7) §r§b(§r§b+143 Magic Find§r§b)",
+            DoubleOrNothingDropText.rewrite("§d§lCRAZY RARE DROP! §r§7(§r§9Critical VI§r§7) §r§b(§r§b+143 Magic Find§r§b)", doubled = true),
+        )
+    }
+
+    @Test
     fun `chest reward line keeps its own indent`() {
         assertEquals(
             "  §m§r§m§f§mEnchanted Book (§r§m§d§mSoul Eater I§r§m§f§m)§r §r§8x1 → §cx0",

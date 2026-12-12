@@ -55,6 +55,7 @@ object DoubleOrNothingTracker {
      * REGEX-TEST: JACKPOT! You just DOUBLED a Enchanted Fig Log!
      * REGEX-TEST: JACKPOT! You just DOUBLED an Necron's Handle!
      * REGEX-TEST: JACKPOT! You just DOUBLED a [Lvl 1] Hound!
+     * REGEX-TEST: JACKPOT! You just DOUBLED a Enchanted Book (Critical VI)!
      * REGEX-TEST: JACKPOT! You just DOUBLED a Enchanted Gold x1,234!
      * REGEX-TEST: WOMP WOMP! You just DELETED a Enchanted Acacia Log!
      * REGEX-TEST: WOMP WOMP! You just DELETED a Wolf Tooth x120!

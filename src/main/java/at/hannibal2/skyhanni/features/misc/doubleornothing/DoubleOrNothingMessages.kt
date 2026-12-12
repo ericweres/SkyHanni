@@ -37,6 +37,7 @@ object DoubleOrNothingMessages {
      * REGEX-TEST: CRAZY RARE DROP! (Enchanted Book (Bobbin' Time V)) (+164 Magic Find)
      * REGEX-TEST: RARE DROP! ☠ Fine Onyx Gemstone (+150 Magic Find)
      * REGEX-TEST: RARE DROP! Hound Pet (+173 Magic Find)
+     * REGEX-TEST: CRAZY RARE DROP! (Critical VI) (+143 Magic Find)
      * REGEX-FAIL: Guild > [MVP+] Someone: RARE DROP! (Golden Tooth)
      */
     private val dropPattern by patternGroup.pattern(
@@ -196,5 +197,5 @@ object DoubleOrNothingMessages {
                 DoubleOrNothingDropText.result(name, before, after)
             }
 
-    private fun String.normalized() = DoubleOrNothingDropText.withoutSymbol(this)
+    private fun String.normalized() = DoubleOrNothingDropText.comparableName(this)
 }

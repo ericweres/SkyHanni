@@ -1,6 +1,7 @@
 package at.hannibal2.skyhanni.features.misc.doubleornothing
 
 import at.hannibal2.skyhanni.skyhannimodule.SkyHanniModule
+import at.hannibal2.skyhanni.utils.ItemUtils
 import at.hannibal2.skyhanni.utils.NumberUtil.addSeparators
 import at.hannibal2.skyhanni.utils.NumberUtil.formatInt
 import at.hannibal2.skyhanni.utils.RegexUtils.matchMatcher
@@ -97,6 +98,9 @@ object DoubleOrNothingDropText {
 
     // Gemstones may start with a symbol ("☠ Fine Onyx Gemstone") on one side only.
     fun withoutSymbol(name: String) = name.trimStart { !it.isLetterOrDigit() }.trim()
+
+    // The roll says "Enchanted Book (Critical VI)", the drop message only "Critical VI".
+    fun comparableName(name: String) = withoutSymbol(ItemUtils.readBookTypeStrippedColor(name) ?: name)
 
     // A color code ends the strikethrough, so it is set again after each one. §r keeps it off the space after the name.
     private fun String.withStrikethrough() = "§m" + replace(formatCode) { it.value + "§m" } + "§r"
