@@ -37,11 +37,21 @@ object DoubleOrNothingLogImport {
 
     private class Found(val skyHanniFiles: Int, val minecraftFiles: Int, val skippedMinecraftFiles: Int, val rolls: List<LogMessage>)
 
-    // "12:34:56 [allowed] message", the reason is "allowed" or why SkyHanni hid it.
-    internal val skyHanniLine = Regex("^(\\d\\d):(\\d\\d):(\\d\\d) \\[[^\\]]+\\] (.*)$")
+    /** [record] starts any entry of the log, [chat] a chat message with its time and text. */
+    internal class LogFormat(val record: Regex, val chat: Regex)
+
+    // "12:34:56 [allowed] message", the reason is "allowed" or why SkyHanni hid it. The log has only chat.
+    private val skyHanniLine = Regex("^(\\d\\d):(\\d\\d):(\\d\\d) \\[[^\\]]+\\] (.*)$")
+    internal val skyHanniFormat = LogFormat(skyHanniLine, skyHanniLine)
 
     // "[12:34:56] [Render thread/INFO]: [System] [CHAT] message", some launchers add more to the first brackets.
-    internal val minecraftLine = Regex("^\\[[^\\]]*?(\\d\\d):(\\d\\d):(\\d\\d)[^\\]]*\\].*?\\[CHAT\\] (.*)$")
+    internal val minecraftFormat = LogFormat(
+        Regex("^\\[[^\\]]*?\\d\\d:\\d\\d:\\d\\d"),
+        Regex("^\\[[^\\]]*?(\\d\\d):(\\d\\d):(\\d\\d)[^\\]]*\\].*?\\[CHAT\\] (.*)$"),
+    )
+
+    // Rolls are short, so a longer message is no roll and needs no more lines.
+    private const val MAX_MESSAGE_LENGTH = 2000
     private val profileLine = Regex(
         "^(?:You are playing on profile|Your profile was changed to): (?<profile>.+?)(?: \\(Co-op\\))?$",
         RegexOption.IGNORE_CASE,
@@ -74,11 +84,11 @@ object DoubleOrNothingLogImport {
     private fun findRolls(): Found {
         val skyHanni = SkyHanniMod.logsDir.walkTopDown()
             .filter { it.isFile && it.parentFile.name == "chat" && it.name.startsWith("all.log") && !it.name.endsWith(".lck") }
-            .map { LogFile(it, readLog(it, skyHanniLine)) }
+            .map { LogFile(it, readLog(it, skyHanniFormat)) }
             .toList()
         val minecraft = PlatformUtils.logsDir.toFile().listFiles().orEmpty()
             .filter { it.isFile && (it.name == "latest.log" || (it.name.endsWith(".log.gz") && !it.name.startsWith("debug"))) }
-            .map { LogFile(it, readLog(it, minecraftLine)) }
+            .map { LogFile(it, readLog(it, minecraftFormat)) }
         val newMinecraft = minecraft.filter { log -> skyHanni.none { covers(it, log) } }
         val rolls = (skyHanni + newMinecraft).flatMap { it.rolls }
         return Found(skyHanni.size, minecraft.size, minecraft.size - newMinecraft.size, rolls)
@@ -92,30 +102,44 @@ object DoubleOrNothingLogImport {
         return matches > 0 && matches * 2 >= minecraft.rolls.size
     }
 
-    internal fun readLog(file: File, linePattern: Regex): List<LogMessage> {
-        val stream = file.inputStream().let { if (file.name.endsWith(".gz")) GZIPInputStream(it) else it }
-        val messages = mutableListOf<Pair<Int, StringBuilder>>()
-        stream.bufferedReader(Charsets.UTF_8).useLines { lines ->
-            for (line in lines) {
-                val match = linePattern.find(line)
-                if (match == null) {
-                    // A message with line breaks continues without a time.
-                    messages.lastOrNull()?.second?.append("\n")?.append(line)
-                    continue
-                }
-                val (hours, minutes, seconds, text) = match.destructured
-                messages.add((hours.toInt() * 3600 + minutes.toInt() * 60 + seconds.toInt()) to StringBuilder(text))
-            }
-        }
+    // Reads line by line and keeps only the rolls: a log can be hundreds of megabytes.
+    internal fun readLog(file: File, format: LogFormat): List<LogMessage> {
         var profile: String? = null
         val rolls = mutableListOf<LogMessage>()
-        for ((second, text) in messages) {
-            val message = LogMessage(second, text.toString().removePrefix("§r"), profile)
+        var second = 0
+        var text: StringBuilder? = null
+
+        fun finishMessage() {
+            val current = text ?: return
+            text = null
+            val message = LogMessage(second, current.toString().removePrefix("§r"), profile)
             val profileMatch = profileLine.find(message.clean.trim())
             if (profileMatch != null) {
                 profile = profileMatch.groups["profile"]?.value?.trim()?.lowercase()
-            } else if ("You just DOUBLED" in message.clean || "You just DELETED" in message.clean) rolls.add(message)
+            } else if ("You just DOUBLED" in message.clean || "You just DELETED" in message.clean) {
+                rolls.add(message)
+            }
         }
+
+        val stream = file.inputStream().let { if (file.name.endsWith(".gz")) GZIPInputStream(it) else it }
+        stream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+            for (line in lines) {
+                val chat = format.chat.find(line)
+                if (chat != null) {
+                    finishMessage()
+                    val (hours, minutes, seconds, message) = chat.destructured
+                    second = hours.toInt() * 3600 + minutes.toInt() * 60 + seconds.toInt()
+                    text = StringBuilder(message)
+                } else if (format.record.containsMatchIn(line)) {
+                    // Any other log output ends the chat message.
+                    finishMessage()
+                } else {
+                    // A chat message with line breaks continues without a time.
+                    text?.takeIf { it.length < MAX_MESSAGE_LENGTH }?.append('\n')?.append(line)
+                }
+            }
+        }
+        finishMessage()
         return rolls
     }
 

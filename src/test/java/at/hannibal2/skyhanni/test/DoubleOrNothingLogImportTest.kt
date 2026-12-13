@@ -32,7 +32,7 @@ class DoubleOrNothingLogImportTest {
 
     @Test
     fun `skyhanni log keeps colors, hidden rolls and the profile`() {
-        val rolls = DoubleOrNothingLogImport.readLog(skyHanniLog(), DoubleOrNothingLogImport.skyHanniLine)
+        val rolls = DoubleOrNothingLogImport.readLog(skyHanniLog(), DoubleOrNothingLogImport.skyHanniFormat)
         // The guild line is read too, the tracker's own roll reading rejects it later.
         assertEquals(listOf("apple", "apple", "apple", "banana"), rolls.map { it.profile })
         assertEquals("JACKPOT! You just DOUBLED a Fuming Potato Book!", rolls[0].clean)
@@ -45,7 +45,7 @@ class DoubleOrNothingLogImportTest {
     fun `minecraft log of the same game is covered by the skyhanni log`() {
         val skyHanni = DoubleOrNothingLogImport.LogFile(
             dir,
-            DoubleOrNothingLogImport.readLog(skyHanniLog(), DoubleOrNothingLogImport.skyHanniLine),
+            DoubleOrNothingLogImport.readLog(skyHanniLog(), DoubleOrNothingLogImport.skyHanniFormat),
         )
         val sameGame = minecraftLog(
             "2026-12-12-1.log.gz",
@@ -63,11 +63,27 @@ class DoubleOrNothingLogImportTest {
             [18:21:30] [Render thread/INFO]: [System] [CHAT] JACKPOT! You just DOUBLED a Fuming Potato Book!
             """,
         )
-        val same = DoubleOrNothingLogImport.readLog(sameGame, DoubleOrNothingLogImport.minecraftLine)
-        val other = DoubleOrNothingLogImport.readLog(otherDay, DoubleOrNothingLogImport.minecraftLine)
+        val same = DoubleOrNothingLogImport.readLog(sameGame, DoubleOrNothingLogImport.minecraftFormat)
+        val other = DoubleOrNothingLogImport.readLog(otherDay, DoubleOrNothingLogImport.minecraftFormat)
         assertEquals(2, same.size)
         assertEquals(listOf("apple", "apple"), other.map { it.profile })
         assertTrue(DoubleOrNothingLogImport.covers(skyHanni, DoubleOrNothingLogImport.LogFile(sameGame, same)))
         assertFalse(DoubleOrNothingLogImport.covers(skyHanni, DoubleOrNothingLogImport.LogFile(otherDay, other)))
+    }
+
+    @Test
+    fun `other log output does not become part of a chat message`() {
+        val stackTrace = (1..50_000).map { "\tat some.mod.Class.method(Class.java:$it)" }
+        val lines = listOf(
+            "[10:00:00] [Render thread/INFO]: [System] [CHAT] You are playing on profile: Apple",
+            "[10:00:01] [Render thread/INFO]: [System] [CHAT] JACKPOT! You just DOUBLED a Fuming Potato Book!",
+            "[10:00:01] [Worker-Main-3/ERROR]: Something broke",
+        ) + stackTrace + "[10:00:02] [Render thread/INFO]: [System] [CHAT] WOMP WOMP! You just DELETED a Wolf Tooth x120!"
+        val log = minecraftLog("2026-12-01-1.log.gz", lines.joinToString("\n"))
+        val rolls = DoubleOrNothingLogImport.readLog(log, DoubleOrNothingLogImport.minecraftFormat)
+        assertEquals(
+            listOf("JACKPOT! You just DOUBLED a Fuming Potato Book!", "WOMP WOMP! You just DELETED a Wolf Tooth x120!"),
+            rolls.map { it.clean },
+        )
     }
 }
