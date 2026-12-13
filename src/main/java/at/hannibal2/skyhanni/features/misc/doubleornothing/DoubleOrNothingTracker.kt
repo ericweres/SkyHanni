@@ -39,6 +39,7 @@ import at.hannibal2.skyhanni.utils.repopatterns.RepoPattern
 import at.hannibal2.skyhanni.utils.tracker.ItemTrackerData
 import at.hannibal2.skyhanni.utils.tracker.SessionUptime
 import at.hannibal2.skyhanni.utils.tracker.SkyHanniItemTracker
+import at.hannibal2.skyhanni.utils.tracker.SkyHanniTracker
 import com.google.gson.annotations.Expose
 import kotlin.math.abs
 
@@ -172,7 +173,7 @@ object DoubleOrNothingTracker {
         tracker.getPricePerOrNull(internalName)?.takeIf { it > 0 }?.times(amount)
 
     // One message can hold several rolls but nothing else, so a roll quoted in guild or party chat does not count.
-    private fun readRolls(message: String, formatted: String): List<DoubleOrNothingRoll>? {
+    internal fun readRolls(message: String, formatted: String): List<DoubleOrNothingRoll>? {
         val matcher = rollPattern.matcher(message)
         val rolls = mutableListOf<DoubleOrNothingRoll>()
         var end = 0
@@ -203,6 +204,27 @@ object DoubleOrNothingTracker {
         val rarity = DoubleOrNothingDropText.colorBefore(formatted, pet)?.let { LorenzRarity.getByColorCode(it) }
         return rarity?.let { PetUtils.petWithRarityToInternalName(pet, it) }?.takeIf { PetUtils.isKnownPetInternalName(it) }
             ?: NeuInternalName.fromItemNameOrNull(pet)?.takeIf { PetUtils.isKnownPetInternalName(it) }
+    }
+
+    // For the one-time log import: the total of this profile becomes the rolls found in the logs. Hidden items stay hidden.
+    internal fun replaceTotal(rolls: List<DoubleOrNothingRoll>) {
+        tracker.modify(SkyHanniTracker.DisplayMode.TOTAL) { data ->
+            val hidden = (data.items + data.deletedItems).filterValues { it.hidden }.keys
+            data.items.clear()
+            data.deletedItems.clear()
+            data.timesDoubled = 0
+            data.timesDeleted = 0
+            for (roll in rolls) {
+                if (roll.doubled) data.timesDoubled++ else data.timesDeleted++
+                val internalName = roll.internalName ?: continue
+                if (roll.doubled) {
+                    data.addDoubled(internalName, roll.amount, internalName in hidden)
+                } else {
+                    data.addDeleted(internalName, roll.amount, internalName in hidden)
+                }
+            }
+            for (item in data.items.values + data.deletedItems.values) item.lastTimeUpdated = SimpleTimeMark.farPast()
+        }
     }
 
     private fun drawDisplay(data: Data): List<Searchable> = buildList {
