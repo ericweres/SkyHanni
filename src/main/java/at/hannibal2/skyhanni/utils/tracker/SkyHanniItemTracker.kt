@@ -212,7 +212,8 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
             }
 
             row[TextPart.TOTAL_PRICE] = string(" $priceFormat")
-            val amountString = style.amountText ?: formatAmount(displayAmount, newDrop, style.lostRecently)
+            val numberColor = if (!newDrop) "§7" else if (style.lostRecently) "§c§l" else "§a§l"
+            val amountString = style.amountText ?: "$numberColor${displayAmount.addSeparators()}x"
             row[TextPart.AMOUNT] = string(" $amountString")
 
             val line = itemTrackerConfig.textOrder.get().mapNotNull { row[it] }
@@ -257,15 +258,6 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
      * @param editable Whether `/shedittracker` can change the item, for the hint in the hover text.
      */
     class RowStyle(val amountText: String? = null, val lostRecently: Boolean = false, val editable: Boolean = true)
-
-    private fun formatAmount(amount: Long, newDrop: Boolean, lostRecently: Boolean): String {
-        val color = when {
-            !newDrop -> "§7"
-            lostRecently -> "§c§l"
-            else -> "§a§l"
-        }
-        return "$color${amount.addSeparators()}x"
-    }
 
     private fun buildLore(
         loreFormat: List<String>,
