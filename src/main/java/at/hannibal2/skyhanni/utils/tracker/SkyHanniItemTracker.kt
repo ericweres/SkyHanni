@@ -6,8 +6,8 @@ import at.hannibal2.skyhanni.config.features.misc.tracker.ItemTrackerGenericConf
 import at.hannibal2.skyhanni.config.features.misc.tracker.individual.GenericIndividualTrackerConfig
 import at.hannibal2.skyhanni.config.storage.ProfileSpecificStorage
 import at.hannibal2.skyhanni.data.ItemAddManager
-import at.hannibal2.skyhanni.data.SlayerApi
 import at.hannibal2.skyhanni.data.TrackerManager
+import at.hannibal2.skyhanni.data.slayer.SlayerApi
 import at.hannibal2.skyhanni.data.title.TitleManager
 import at.hannibal2.skyhanni.events.ItemAddEvent
 import at.hannibal2.skyhanni.utils.ChatUtils
@@ -62,14 +62,15 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
     extraDisplayModes,
     customUptimeControl = customUptimeControl,
     drawDisplay = drawDisplay,
-    trackerConfig = { trackerConfig() }
+    trackerConfig = { trackerConfig() },
 ) {
     companion object {
         private val universalTracker get() = SkyHanniMod.feature.misc.tracker
     }
 
-    private val config: ItemTrackerGenericConfig get() =
-        if (trackerSpecificConfig.useUniversalConfig) universalTracker else trackerSpecificConfig.trackerConfig
+    private val config: ItemTrackerGenericConfig
+        get() =
+            if (trackerSpecificConfig.useUniversalConfig) universalTracker else trackerSpecificConfig.trackerConfig
 
     private val itemTrackerConfig: ItemTrackerGenericConfig.ItemTrackerConfig get() = config.itemTracker
 
@@ -147,20 +148,15 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
             if (internalName == SKYBLOCK_COIN) data.getCoinDescription(item)
             else data.getDescription(item)
         },
-        /**
-         * Draws amounts and prices with a minus, for lists of lost items, and leaves out the `/shedittracker` hint.
-         * The returned value stays positive.
-         */
-        showAsLoss: Boolean = false,
-        /** Replaces the amount column text, e.g. to show two numbers. */
-        amountText: ((NeuInternalName, ItemTrackerData.TrackedItem) -> String)? = null,
+        /** Changes how a row looks, for trackers whose items can also be lost. */
+        getRowStyle: (NeuInternalName, ItemTrackerData.TrackedItem) -> RowStyle = { _, _ -> RowStyle() },
         /** What the rows are sorted by, highest first. E.g. the size of the value, for a list with gains and losses. */
         sortKey: (Long) -> Long = { it },
     ): Double {
         var profit = 0.0
         val items = mutableMapOf<NeuInternalName, Long>()
         val dataItems = itemsAccessor.invoke()
-        for ((internalName, itemProfit) in dataItems) {
+        for ([internalName, itemProfit] in dataItems) {
             if (!filter(internalName)) continue
 
             val price = getPrice(data, internalName, itemProfit)
@@ -175,7 +171,7 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
 
         val table = mutableMapOf<List<Renderable>, String>()
 
-        for ((internalName, price) in items.entries.sortedByDescending { sortKey(it.value) }) {
+        for ([internalName, price] in items.entries.sortedByDescending { sortKey(it.value) }) {
             val itemProfit = dataItems[internalName] ?: error("Item not found for $internalName")
 
             val amount = itemProfit.totalAmount
@@ -184,14 +180,15 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
             val cleanName = internalName.getCleanName(dataItems, getCoinName)
 
             val hidden = itemProfit.hidden
-            val priceFormat = (if (showAsLoss) -price else price).formatCoin(gray = hidden)
-            val newDrop = itemProfit.lastTimeUpdated.passedSince() < 10.seconds && itemTrackerConfig.showRecentDrops
+            val priceFormat = price.formatCoin(gray = hidden)
+            val newDrop = isRecentDrop(itemProfit)
+            val style = getRowStyle.invoke(internalName, itemProfit)
 
             val formattedName = cleanName.removeColor(keepFormatting = true).replace("§r", "")
             val displayName = if (hidden) "§8§m$formattedName" else cleanName
 
             val loreText = getLoreList.invoke(internalName, itemProfit)
-            val lore: List<String> = buildLore(loreText, hidden, newDrop, internalName, showAsLoss)
+            val lore: List<String> = buildLore(loreText, hidden, newDrop, internalName, style)
 
             // TODO add row abstraction to api, with common click+hover behaviour
             fun string(string: String): Renderable = if (isInventoryOpen()) Renderable.clickable(
@@ -215,7 +212,7 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
             }
 
             row[TextPart.TOTAL_PRICE] = string(" $priceFormat")
-            val amountString = amountText?.invoke(internalName, itemProfit) ?: formatAmount(displayAmount, newDrop, showAsLoss)
+            val amountString = style.amountText ?: formatAmount(displayAmount, newDrop, style.lostRecently)
             row[TextPart.AMOUNT] = string(" $amountString")
 
             val line = itemTrackerConfig.textOrder.get().mapNotNull { row[it] }
@@ -242,7 +239,7 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
 
     /** What [items] are worth, counted like the profit [drawItems] returns, without drawing them. */
     fun getTotalPrice(data: Data, items: Map<NeuInternalName, ItemTrackerData.TrackedItem>): Double =
-        items.entries.filter { countsInPrice(it.value) }.sumOf { (internalName, item) -> getPrice(data, internalName, item).toDouble() }
+        items.entries.filter { countsInPrice(it.value) }.sumOf { [internalName, item] -> getPrice(data, internalName, item).toDouble() }
 
     private fun getPrice(data: Data, internalName: NeuInternalName, item: ItemTrackerData.TrackedItem): Long {
         val pricePer = if (internalName == SKYBLOCK_COIN) 1.0 else data.getCustomPricePer(internalName, this)
@@ -251,14 +248,23 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
 
     private fun countsInPrice(item: ItemTrackerData.TrackedItem) = !item.hidden || !itemTrackerConfig.excludeHiddenItemsInPrice
 
-    private fun formatAmount(amount: Long, newDrop: Boolean, showAsLoss: Boolean): String {
+    fun isRecentDrop(item: ItemTrackerData.TrackedItem) =
+        item.lastTimeUpdated.passedSince() < 10.seconds && itemTrackerConfig.showRecentDrops
+
+    /**
+     * @param amountText Replaces the text of the amount column, e.g. to show two numbers.
+     * @param lostRecently Whether the last change of the item was a loss.
+     * @param editable Whether `/shedittracker` can change the item, for the hint in the hover text.
+     */
+    class RowStyle(val amountText: String? = null, val lostRecently: Boolean = false, val editable: Boolean = true)
+
+    private fun formatAmount(amount: Long, newDrop: Boolean, lostRecently: Boolean): String {
         val color = when {
             !newDrop -> "§7"
-            showAsLoss -> "§c§l"
+            lostRecently -> "§c§l"
             else -> "§a§l"
         }
-        val sign = if (showAsLoss) "-" else ""
-        return "$color$sign${amount.addSeparators()}x"
+        return "$color${amount.addSeparators()}x"
     }
 
     private fun buildLore(
@@ -266,20 +272,20 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
         hidden: Boolean,
         newDrop: Boolean,
         internalName: NeuInternalName,
-        showAsLoss: Boolean,
+        style: RowStyle,
     ) = buildList {
         add(internalName.repoItemName)
         add("")
         addAll(loreFormat)
         add("")
         if (newDrop) {
-            add(if (showAsLoss) "§cYou lost this item recently." else "§aYou obtained this item recently.")
+            add(if (style.lostRecently) "§cYou lost this item recently." else "§aYou obtained this item recently.")
             add("")
         }
         add("§eClick to " + (if (hidden) "show" else "hide") + "!")
         add("§eControl + Click to remove this item!")
 
-        if (!showAsLoss) {
+        if (style.editable) {
             add("")
             add("§7Use §e/shedittracker ${internalName.readableInternalName} <amount>")
             add("§7to edit the number.")
@@ -328,8 +334,8 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
                 listOf(
                     "",
                     "§eClick to copy line!",
-                    "§eShift Click to include stats in this tooltip!"
-                )
+                    "§eShift Click to include stats in this tooltip!",
+                ),
             )
         }
 
@@ -344,7 +350,7 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
                 val tipStats = profitTips.take(2)
                 val fullTipsLine = line + "\n " + tipStats.joinToString(" \n") { it.removeColor() }
                 copyOnClick(line, fullTipsLine, "profit")
-            }
+            },
         )
         val profitPerHourRenderable =
             if (shouldShowProfitPerHour()) profitPerHourRenderable(profit, duration) else Renderable.empty()
@@ -366,7 +372,7 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
             "§7Uptime: §b${duration.format()}",
             "",
             "§eClick to copy line!",
-            "§eShift Click to include stats in this tooltip!"
+            "§eShift Click to include stats in this tooltip!",
         )
         return Renderable.clickable(
             text,
@@ -376,7 +382,7 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
                 val tipStats = tips[0]
                 val fullTipsLine = "$line\n${tipStats.removeColor()}"
                 copyOnClick(line, fullTipsLine, "profit per hour")
-            }
+            },
         )
     }
 
@@ -387,14 +393,14 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
     }
 
     fun handlePossibleRareDrop(internalName: NeuInternalName, amount: Int, message: Boolean = true) {
-        val (itemName, price) = SlayerApi.getItemNameAndPrice(internalName, amount)
+        val [itemName, price] = SlayerApi.getItemNameAndPrice(internalName, amount)
         if (itemTrackerConfig.warnings.chat && price >= itemTrackerConfig.warnings.minimumChat && message) {
             ChatUtils.chat(
                 componentBuilder {
                     appendWithColor("+Tracker Drop", ChatFormatting.GREEN)
                     appendWithColor(": ", ChatFormatting.GRAY)
                     append("§r$itemName")
-                }
+                },
             )
         }
         if (itemTrackerConfig.warnings.title && price >= itemTrackerConfig.warnings.minimumTitle) {

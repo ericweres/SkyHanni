@@ -7,7 +7,6 @@ import at.hannibal2.skyhanni.config.commands.CommandRegistrationEvent
 import at.hannibal2.skyhanni.config.features.misc.DoubleOrNothingTrackerConfig.ListMode
 import at.hannibal2.skyhanni.data.ItemAddManager
 import at.hannibal2.skyhanni.data.ProfileStorageData
-import at.hannibal2.skyhanni.events.ConfigLoadEvent
 import at.hannibal2.skyhanni.events.ItemAddEvent
 import at.hannibal2.skyhanni.events.chat.SkyHanniChatEvent
 import at.hannibal2.skyhanni.skyhannimodule.SkyHanniModule
@@ -91,13 +90,6 @@ object DoubleOrNothingTracker {
         @Expose var deletedItems: MutableMap<NeuInternalName, TrackedItem> = HashMap(),
     ) : ItemTrackerData<SessionUptime.Normal>(SessionUptime.Normal::class) {
 
-        override fun reset() {
-            super.reset()
-            timesDoubled = 0
-            timesDeleted = 0
-            deletedItems.clear()
-        }
-
         override fun getDescription(timesGained: Long) = listOf(
             "§7Doubled §a${timesGained.addSeparators()} §7${StringUtils.pluralize(timesGained, "time")}.",
         )
@@ -113,14 +105,20 @@ object DoubleOrNothingTracker {
             "§7Coins doubled by Double or Nothing.",
         )
 
-        fun addDoubled(internalName: NeuInternalName, amount: Int, hidden: Boolean) {
-            val item = items.getOrPut(internalName) { TrackedItem(hidden = hidden) }
+        override fun addItem(internalName: NeuInternalName, amount: Int, command: Boolean) {
+            val item = items.getOrPut(internalName) { TrackedItem(hidden = isHidden(internalName)) }
+            item.processAdd(internalName, amount, command)
+        }
+
+        fun addDeletedItem(internalName: NeuInternalName, amount: Int) {
+            val item = deletedItems.getOrPut(internalName) { TrackedItem(hidden = isHidden(internalName)) }
             item.processAdd(internalName, amount, command = false)
         }
 
-        fun addDeleted(internalName: NeuInternalName, amount: Int, hidden: Boolean) {
-            val item = deletedItems.getOrPut(internalName) { TrackedItem(hidden = hidden) }
-            item.processAdd(internalName, amount, command = false)
+        // An item is hidden in all lists or in none, otherwise the Net list and the total would not match.
+        override fun toggleItemHide(internalName: NeuInternalName, currentlyHidden: Boolean) {
+            items[internalName]?.hidden = !currentlyHidden
+            deletedItems[internalName]?.hidden = !currentlyHidden
         }
     }
 
@@ -132,7 +130,12 @@ object DoubleOrNothingTracker {
             tracker.modify { if (roll.doubled) it.timesDoubled++ else it.timesDeleted++ }
             val internalName = roll.internalName ?: return@map null
             val coins = rollValue(internalName, roll.amount)
-            if (roll.doubled) addDoubled(internalName, roll.amount) else addDeleted(internalName, roll.amount)
+            if (roll.doubled) {
+                // No chat message, the drop is already in chat.
+                tracker.addItem(internalName, roll.amount, command = false, message = false)
+            } else {
+                tracker.modify { it.addDeletedItem(internalName, roll.amount) }
+            }
             coins
         }
         val allCheap = values.all { it != null && it < config.minimumPrice }
@@ -140,17 +143,7 @@ object DoubleOrNothingTracker {
         if (config.showResults) DoubleOrNothingMessages.onRolls(rolls)
     }
 
-    private fun addDoubled(internalName: NeuInternalName, amount: Int) {
-        val hidden = isHidden(internalName)
-        tracker.modify { it.addDoubled(internalName, amount, hidden) }
-    }
-
-    private fun addDeleted(internalName: NeuInternalName, amount: Int) {
-        val hidden = isHidden(internalName)
-        tracker.modify { it.addDeleted(internalName, amount, hidden) }
-    }
-
-    // The Net list hides both sides of an item, so a side that is added later starts hidden too.
+    // Both sides of an item are hidden together, so a side that is added later starts hidden too.
     private fun isHidden(internalName: NeuInternalName): Boolean {
         val total = ProfileStorageData.profileSpecific?.doubleOrNothingTracker ?: return false
         return total.items[internalName]?.hidden ?: total.deletedItems[internalName]?.hidden ?: false
@@ -158,14 +151,14 @@ object DoubleOrNothingTracker {
 
     @HandleEvent
     private fun onItemAdd(event: ItemAddEvent) {
-        // Otherwise editing another tracker would change this one too.
+        // Without a place of its own, this tracker can only be edited while it is shown.
         if (event.source == ItemAddManager.Source.COMMAND && shouldShowDisplay()) {
             with(tracker) { event.addItemFromEvent() }
         }
     }
 
     @HandleEvent
-    private fun onConfigLoad(event: ConfigLoadEvent) {
+    private fun onConfigLoad() {
         ConditionalUtils.onToggle(config.listMode) { tracker.update() }
     }
 
@@ -176,6 +169,7 @@ object DoubleOrNothingTracker {
     internal fun readRolls(message: String, formatted: String): List<DoubleOrNothingRoll>? {
         val matcher = rollPattern.matcher(message)
         val rolls = mutableListOf<DoubleOrNothingRoll>()
+        val petColors = DoubleOrNothingDropText.petColors(formatted).iterator()
         var end = 0
         while (matcher.find()) {
             if (message.substring(end, matcher.start()).isNotBlank()) return null
@@ -184,8 +178,9 @@ object DoubleOrNothingTracker {
             val item = matcher.group("item")
             petPattern.matchMatcher(item) {
                 val pet = group("pet")
+                val color = if (petColors.hasNext()) petColors.next() else null
                 // Called "Hound Pet" in the drop message.
-                rolls.add(DoubleOrNothingRoll(matcher.group("result") == "DOUBLED", petInternalName(pet, formatted), amount, "$pet Pet"))
+                rolls.add(DoubleOrNothingRoll(matcher.group("result") == "DOUBLED", petInternalName(pet, color), amount, "$pet Pet"))
                 continue
             }
             // With its symbol ("⸕ Flawless Aquamarine Gemstone") a gemstone can resolve to the gemstone collection.
@@ -200,8 +195,8 @@ object DoubleOrNothingTracker {
     }
 
     // "[Lvl 1] Hound": only the color of the name tells the rarity. The plain name only works for pets with one rarity.
-    private fun petInternalName(pet: String, formatted: String): NeuInternalName? {
-        val rarity = DoubleOrNothingDropText.colorBefore(formatted, pet)?.let { LorenzRarity.getByColorCode(it) }
+    private fun petInternalName(pet: String, color: Char?): NeuInternalName? {
+        val rarity = color?.let { LorenzRarity.getByColorCode(it) }
         return rarity?.let { PetUtils.petWithRarityToInternalName(pet, it) }?.takeIf { PetUtils.isKnownPetInternalName(it) }
             ?: NeuInternalName.fromItemNameOrNull(pet)?.takeIf { PetUtils.isKnownPetInternalName(it) }
     }
@@ -218,12 +213,15 @@ object DoubleOrNothingTracker {
                 if (roll.doubled) data.timesDoubled++ else data.timesDeleted++
                 val internalName = roll.internalName ?: continue
                 if (roll.doubled) {
-                    data.addDoubled(internalName, roll.amount, internalName in hidden)
+                    data.addItem(internalName, roll.amount, command = false)
                 } else {
-                    data.addDeleted(internalName, roll.amount, internalName in hidden)
+                    data.addDeletedItem(internalName, roll.amount)
                 }
             }
-            for (item in data.items.values + data.deletedItems.values) item.lastTimeUpdated = SimpleTimeMark.farPast()
+            for ([internalName, item] in data.items.entries + data.deletedItems.entries) {
+                item.hidden = internalName in hidden
+                item.lastTimeUpdated = SimpleTimeMark.farPast()
+            }
         }
     }
 
@@ -276,15 +274,15 @@ object DoubleOrNothingTracker {
                 "§7Lost: §c-${lost.shortFormat()} coins",
                 "",
                 "§7Net: ${(won - lost).formatCoin()} coins",
-                mostValuable(data.items)?.let { (item, coins) -> "§7Most won: ${item.repoItemName} §a+${coins.shortFormat()}" },
-                mostValuable(data.deletedItems)?.let { (item, coins) -> "§7Most lost: ${item.repoItemName} §c-${coins.shortFormat()}" },
+                mostValuable(data.items)?.let { [item, coins] -> "§7Most won: ${item.repoItemName} §a+${coins.shortFormat()}" },
+                mostValuable(data.deletedItems)?.let { [item, coins] -> "§7Most lost: ${item.repoItemName} §c-${coins.shortFormat()}" },
             ),
         ).toSearchable()
     }
 
     private fun mostValuable(items: Map<NeuInternalName, ItemTrackerData.TrackedItem>): Pair<NeuInternalName, Double>? =
         items.filterValues { !it.hidden }
-            .map { (item, tracked) -> item to (tracker.getPricePerOrNull(item) ?: 0.0) * tracked.totalAmount }
+            .map { [item, tracked] -> item to (tracker.getPricePerOrNull(item) ?: 0.0) * tracked.totalAmount }
             .filter { it.second > 0 }
             .maxByOrNull { it.second }
 
@@ -293,16 +291,14 @@ object DoubleOrNothingTracker {
             data,
             { true },
             list,
-            itemsAccessor = { data.deletedItems },
+            itemsAccessor = { data.deletedItems.mapValues { it.value.copy(totalAmount = -it.value.totalAmount) } },
             itemRemover = { internalName, cleanName ->
                 tracker.modify { it.deletedItems.remove(internalName) }
                 ChatUtils.chat("Removed $cleanName §efrom the deleted items of the Double or Nothing Tracker.")
             },
-            itemHider = { internalName, currentlyHidden ->
-                tracker.modify { it.deletedItems[internalName]?.hidden = !currentlyHidden }
-            },
             getLoreList = { _, item -> data.getDeletedDescription(item) },
-            showAsLoss = true,
+            getRowStyle = { _, _ -> SkyHanniItemTracker.RowStyle(lostRecently = true, editable = false) },
+            sortKey = { abs(it) },
         )
     }
 
@@ -320,14 +316,8 @@ object DoubleOrNothingTracker {
                 }
                 ChatUtils.chat("Removed $cleanName §efrom the Double or Nothing Tracker.")
             },
-            itemHider = { internalName, currentlyHidden ->
-                tracker.modify {
-                    it.items[internalName]?.hidden = !currentlyHidden
-                    it.deletedItems[internalName]?.hidden = !currentlyHidden
-                }
-            },
             getLoreList = { internalName, _ -> getNetDescription(data, internalName) },
-            amountText = { internalName, _ -> getNetAmountText(data, internalName) },
+            getRowStyle = { internalName, _ -> getNetRowStyle(data, internalName) },
             sortKey = { abs(it) },
         )
     }
@@ -349,13 +339,19 @@ object DoubleOrNothingTracker {
         }
     }
 
-    private fun getNetAmountText(data: Data, internalName: NeuInternalName): String {
-        val doubled = data.items[internalName]?.totalAmount ?: 0
-        val deleted = data.deletedItems[internalName]?.totalAmount ?: 0
-        return listOfNotNull(
-            "§a+${doubled.shortFormat()}".takeIf { doubled > 0 },
-            "§c-${deleted.shortFormat()}".takeIf { deleted > 0 },
-        ).joinToString(" ").ifEmpty { "§70" }
+    private fun getNetRowStyle(data: Data, internalName: NeuInternalName): SkyHanniItemTracker.RowStyle {
+        val doubled = data.items[internalName]
+        val deleted = data.deletedItems[internalName]
+        fun amount(color: String, sign: String, item: ItemTrackerData.TrackedItem?): String? {
+            if (item == null || item.totalAmount <= 0) return null
+            val bold = if (tracker.isRecentDrop(item)) "§l" else ""
+            return "$color$bold$sign${item.totalAmount.shortFormat()}"
+        }
+        return SkyHanniItemTracker.RowStyle(
+            amountText = listOfNotNull(amount("§a", "+", doubled), amount("§c", "-", deleted)).joinToString(" ").ifEmpty { "§70" },
+            lostRecently = deleted != null && (doubled == null || deleted.lastTimeUpdated > doubled.lastTimeUpdated),
+            editable = doubled != null,
+        )
     }
 
     private fun getNetDescription(data: Data, internalName: NeuInternalName): List<String> {

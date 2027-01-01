@@ -59,9 +59,9 @@ import at.hannibal2.skyhanni.features.mining.glacitemineshaft.MineshaftDetection
 import at.hannibal2.skyhanni.features.mining.glacitemineshaft.corpse.CorpseTracker
 import at.hannibal2.skyhanni.features.mining.powdertracker.PowderTracker
 import at.hannibal2.skyhanni.features.minion.InfernoMinionProfitTracker
-import at.hannibal2.skyhanni.features.misc.doubleornothing.DoubleOrNothingTracker
 import at.hannibal2.skyhanni.features.misc.DraconicSacrificeTracker
 import at.hannibal2.skyhanni.features.misc.EnchantedClockHelper
+import at.hannibal2.skyhanni.features.misc.doubleornothing.DoubleOrNothingTracker
 import at.hannibal2.skyhanni.features.misc.trevor.TrevorTracker.TrapperMobRarity
 import at.hannibal2.skyhanni.features.nether.reputationhelper.FactionType
 import at.hannibal2.skyhanni.features.rift.area.mountaintop.TimiteTracker
@@ -412,7 +412,7 @@ class ProfileSpecificStorage(
             it.mealsFound.forEach { (key, value) ->
                 mealsFound.merge(key, value, Int::plus)
             }
-            it.rabbitsFound.forEach { (key, rabbitData) ->
+            it.rabbitsFound.forEach { [key, rabbitData] ->
                 rabbitsFound.merge(key, rabbitData) { existing, new ->
                     RabbitData(
                         uniques = existing.uniques + new.uniques,

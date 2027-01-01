@@ -127,7 +127,7 @@ object DoubleOrNothingLogImport {
                 val chat = format.chat.find(line)
                 if (chat != null) {
                     finishMessage()
-                    val (hours, minutes, seconds, message) = chat.destructured
+                    val [hours, minutes, seconds, message] = chat.destructured
                     second = hours.toInt() * 3600 + minutes.toInt() * 60 + seconds.toInt()
                     text = StringBuilder(message)
                 } else if (format.record.containsMatchIn(line)) {
@@ -154,7 +154,7 @@ object DoubleOrNothingLogImport {
                 "§b${found.minecraftFiles - found.skippedMinecraftFiles} §eMinecraft logs " +
                 "(§b${found.skippedMinecraftFiles} §eMinecraft logs skipped, they are in the SkyHanni logs).",
         )
-        for ((name, rolls) in byProfile) {
+        for ([name, rolls] in byProfile) {
             ChatUtils.chat(" §7- ${name ?: "no profile in the log"}: §b${rolls.size.addSeparators()}", prefix = false)
         }
         if (own.isEmpty() && unknown.isEmpty()) {

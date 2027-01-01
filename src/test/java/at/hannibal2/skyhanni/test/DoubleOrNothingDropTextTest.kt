@@ -1,9 +1,12 @@
 package at.hannibal2.skyhanni.test
 
 import at.hannibal2.skyhanni.features.misc.doubleornothing.DoubleOrNothingDropText
+import at.hannibal2.skyhanni.features.misc.doubleornothing.DoubleOrNothingMessages
 import at.hannibal2.skyhanni.features.misc.doubleornothing.DoubleOrNothingRoll
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class DoubleOrNothingDropTextTest {
@@ -151,8 +154,38 @@ class DoubleOrNothingDropTextTest {
     @Test
     fun `pet rarity color comes from the roll line`() {
         val roll = "§c§lWOMP WOMP! §r§r§r§eYou just §r§c§lDELETED §r§r§r§ea §r§7[Lvl 1] §r§fHound§r§e!"
-        assertEquals('f', DoubleOrNothingDropText.colorBefore(roll, "Hound"))
-        assertNull(DoubleOrNothingDropText.colorBefore(roll, "Wolf"))
+        assertEquals(listOf('f'), DoubleOrNothingDropText.petColors(roll))
+        // An earlier item with the pet's name in it must not count.
+        assertEquals(listOf('f'), DoubleOrNothingDropText.petColors("§r§aHound Collar§r§e! $roll"))
+        assertEquals(listOf('5', 'f'), DoubleOrNothingDropText.petColors("§r§7[Lvl 1] §r§5Hound§r§e! $roll"))
+        assertEquals(listOf(null), DoubleOrNothingDropText.petColors("[Lvl 1] Hound!"))
+    }
+
+    @Test
+    fun `pet drop messages match their roll`() {
+        val roll = DoubleOrNothingRoll(true, null, 1, "Baby Yeti Pet")
+        assertTrue(DoubleOrNothingMessages.isDropOf("PET DROP! Baby Yeti (+168 ✯ Magic Find)", roll))
+        assertTrue(DoubleOrNothingMessages.isDropOf("PET DROP! EPIC Baby Yeti (+168 ✯ Magic Find)", roll))
+        assertTrue(DoubleOrNothingMessages.isDropOf("PET DROP! Baby Yeti", roll))
+        assertTrue(DoubleOrNothingMessages.isDropOf("RARE DROP! Baby Yeti Pet (+173 Magic Find)", roll))
+        assertFalse(DoubleOrNothingMessages.isDropOf("PET DROP! Slug (+1300☘)", roll))
+    }
+
+    @Test
+    fun `book drop messages match their roll`() {
+        val roll = DoubleOrNothingRoll(false, null, 1, "Enchanted Book (Soul Eater I)")
+        assertTrue(DoubleOrNothingMessages.isDropOf("RARE REWARD! Enchanted Book (Soul Eater I)", roll))
+        assertTrue(DoubleOrNothingMessages.isDropOf("CRAZY RARE DROP! (Enchanted Book (Soul Eater I)) (+164 Magic Find)", roll))
+        assertTrue(DoubleOrNothingMessages.isDropOf("CRAZY RARE DROP! (Soul Eater I) (+143 Magic Find)", roll))
+        assertTrue(DoubleOrNothingMessages.isDropOf("RARE DROP! Enchanted Book (+208 ✯ Magic Find)", roll))
+        assertFalse(DoubleOrNothingMessages.isDropOf("RARE DROP! Enchanted Book (Critical VI)", roll))
+    }
+
+    @Test
+    fun `stacked drop message needs the same amount`() {
+        val roll = DoubleOrNothingRoll(true, null, 4, "Hamster Wheel")
+        assertTrue(DoubleOrNothingMessages.isDropOf("VERY RARE DROP! (4x Hamster Wheel) (+164 Magic Find)", roll))
+        assertFalse(DoubleOrNothingMessages.isDropOf("VERY RARE DROP! (Hamster Wheel) (+164 Magic Find)", roll))
     }
 
     @Test
