@@ -204,7 +204,7 @@ object DoubleOrNothingMessages {
         if (rolls.isEmpty()) return
         val gained = rolls.filter { it.doubled }.sumOf { it.amount }
         val lost = rolls.filterNot { it.doubled }.sumOf { it.amount }
-        val (before, after) = DoubleOrNothingDropText.beforeAndAfter(shown, gained, lost, summaryListsResult)
+        val [before, after] = DoubleOrNothingDropText.beforeAndAfter(shown, gained, lost, summaryListsResult)
         val formatted = event.chatComponent.formattedTextCompat()
         val text = DoubleOrNothingDropText.rewriteSummaryLine(formatted, before, after) ?: return
         event.replaceComponent(text.asComponent(), "double_or_nothing")

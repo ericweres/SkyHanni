@@ -6,8 +6,8 @@ import at.hannibal2.skyhanni.config.features.misc.tracker.ItemTrackerGenericConf
 import at.hannibal2.skyhanni.config.features.misc.tracker.individual.GenericIndividualTrackerConfig
 import at.hannibal2.skyhanni.config.storage.ProfileSpecificStorage
 import at.hannibal2.skyhanni.data.ItemAddManager
-import at.hannibal2.skyhanni.data.SlayerApi
 import at.hannibal2.skyhanni.data.TrackerManager
+import at.hannibal2.skyhanni.data.slayer.SlayerApi
 import at.hannibal2.skyhanni.data.title.TitleManager
 import at.hannibal2.skyhanni.events.ItemAddEvent
 import at.hannibal2.skyhanni.utils.ChatUtils
@@ -62,14 +62,15 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
     extraDisplayModes,
     customUptimeControl = customUptimeControl,
     drawDisplay = drawDisplay,
-    trackerConfig = { trackerConfig() }
+    trackerConfig = { trackerConfig() },
 ) {
     companion object {
         private val universalTracker get() = SkyHanniMod.feature.misc.tracker
     }
 
-    private val config: ItemTrackerGenericConfig get() =
-        if (trackerSpecificConfig.useUniversalConfig) universalTracker else trackerSpecificConfig.trackerConfig
+    private val config: ItemTrackerGenericConfig
+        get() =
+            if (trackerSpecificConfig.useUniversalConfig) universalTracker else trackerSpecificConfig.trackerConfig
 
     private val itemTrackerConfig: ItemTrackerGenericConfig.ItemTrackerConfig get() = config.itemTracker
 
@@ -160,7 +161,7 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
         var profit = 0.0
         val items = mutableMapOf<NeuInternalName, Long>()
         val dataItems = itemsAccessor.invoke()
-        for ((internalName, itemProfit) in dataItems) {
+        for ([internalName, itemProfit] in dataItems) {
             if (!filter(internalName)) continue
 
             val price = getPrice(data, internalName, itemProfit)
@@ -175,7 +176,7 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
 
         val table = mutableMapOf<List<Renderable>, String>()
 
-        for ((internalName, price) in items.entries.sortedByDescending { sortKey(it.value) }) {
+        for ([internalName, price] in items.entries.sortedByDescending { sortKey(it.value) }) {
             val itemProfit = dataItems[internalName] ?: error("Item not found for $internalName")
 
             val amount = itemProfit.totalAmount
@@ -242,7 +243,7 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
 
     /** What [items] are worth, counted like the profit [drawItems] returns, without drawing them. */
     fun getTotalPrice(data: Data, items: Map<NeuInternalName, ItemTrackerData.TrackedItem>): Double =
-        items.entries.filter { countsInPrice(it.value) }.sumOf { (internalName, item) -> getPrice(data, internalName, item).toDouble() }
+        items.entries.filter { countsInPrice(it.value) }.sumOf { [internalName, item] -> getPrice(data, internalName, item).toDouble() }
 
     private fun getPrice(data: Data, internalName: NeuInternalName, item: ItemTrackerData.TrackedItem): Long {
         val pricePer = if (internalName == SKYBLOCK_COIN) 1.0 else data.getCustomPricePer(internalName, this)
@@ -328,8 +329,8 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
                 listOf(
                     "",
                     "§eClick to copy line!",
-                    "§eShift Click to include stats in this tooltip!"
-                )
+                    "§eShift Click to include stats in this tooltip!",
+                ),
             )
         }
 
@@ -344,7 +345,7 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
                 val tipStats = profitTips.take(2)
                 val fullTipsLine = line + "\n " + tipStats.joinToString(" \n") { it.removeColor() }
                 copyOnClick(line, fullTipsLine, "profit")
-            }
+            },
         )
         val profitPerHourRenderable =
             if (shouldShowProfitPerHour()) profitPerHourRenderable(profit, duration) else Renderable.empty()
@@ -366,7 +367,7 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
             "§7Uptime: §b${duration.format()}",
             "",
             "§eClick to copy line!",
-            "§eShift Click to include stats in this tooltip!"
+            "§eShift Click to include stats in this tooltip!",
         )
         return Renderable.clickable(
             text,
@@ -376,7 +377,7 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
                 val tipStats = tips[0]
                 val fullTipsLine = "$line\n${tipStats.removeColor()}"
                 copyOnClick(line, fullTipsLine, "profit per hour")
-            }
+            },
         )
     }
 
@@ -387,14 +388,14 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
     }
 
     fun handlePossibleRareDrop(internalName: NeuInternalName, amount: Int, message: Boolean = true) {
-        val (itemName, price) = SlayerApi.getItemNameAndPrice(internalName, amount)
+        val [itemName, price] = SlayerApi.getItemNameAndPrice(internalName, amount)
         if (itemTrackerConfig.warnings.chat && price >= itemTrackerConfig.warnings.minimumChat && message) {
             ChatUtils.chat(
                 componentBuilder {
                     appendWithColor("+Tracker Drop", ChatFormatting.GREEN)
                     appendWithColor(": ", ChatFormatting.GRAY)
                     append("§r$itemName")
-                }
+                },
             )
         }
         if (itemTrackerConfig.warnings.title && price >= itemTrackerConfig.warnings.minimumTitle) {

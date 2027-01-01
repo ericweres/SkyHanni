@@ -254,15 +254,15 @@ object DoubleOrNothingTracker {
                 "§7Lost: §c-${lost.shortFormat()} coins",
                 "",
                 "§7Net: ${(won - lost).formatCoin()} coins",
-                mostValuable(data.items)?.let { (item, coins) -> "§7Most won: ${item.repoItemName} §a+${coins.shortFormat()}" },
-                mostValuable(data.deletedItems)?.let { (item, coins) -> "§7Most lost: ${item.repoItemName} §c-${coins.shortFormat()}" },
+                mostValuable(data.items)?.let { [item, coins] -> "§7Most won: ${item.repoItemName} §a+${coins.shortFormat()}" },
+                mostValuable(data.deletedItems)?.let { [item, coins] -> "§7Most lost: ${item.repoItemName} §c-${coins.shortFormat()}" },
             ),
         ).toSearchable()
     }
 
     private fun mostValuable(items: Map<NeuInternalName, ItemTrackerData.TrackedItem>): Pair<NeuInternalName, Double>? =
         items.filterValues { !it.hidden }
-            .map { (item, tracked) -> item to (tracker.getPricePerOrNull(item) ?: 0.0) * tracked.totalAmount }
+            .map { [item, tracked] -> item to (tracker.getPricePerOrNull(item) ?: 0.0) * tracked.totalAmount }
             .filter { it.second > 0 }
             .maxByOrNull { it.second }
 
