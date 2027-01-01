@@ -29,7 +29,6 @@ import at.hannibal2.skyhanni.utils.SkyBlockUtils
 import at.hannibal2.skyhanni.utils.StringUtils.pluralize
 import at.hannibal2.skyhanni.utils.StringUtils.removeColor
 import at.hannibal2.skyhanni.utils.TimeUtils.format
-import at.hannibal2.skyhanni.utils.collection.CollectionUtils.sortedDesc
 import at.hannibal2.skyhanni.utils.compat.appendWithColor
 import at.hannibal2.skyhanni.utils.compat.componentBuilder
 import at.hannibal2.skyhanni.utils.inPartialHours
@@ -149,6 +148,10 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
             if (internalName == SKYBLOCK_COIN) data.getCoinDescription(item)
             else data.getDescription(item)
         },
+        /** Changes how a row looks, for trackers whose items can also be lost. */
+        getRowStyle: (NeuInternalName, ItemTrackerData.TrackedItem) -> RowStyle = { _, _ -> RowStyle() },
+        /** What the rows are sorted by, highest first. E.g. the size of the value, for a list with gains and losses. */
+        sortKey: (Long) -> Long = { it },
     ): Double {
         var profit = 0.0
         val items = mutableMapOf<NeuInternalName, Long>()
@@ -156,22 +159,19 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
         for ([internalName, itemProfit] in dataItems) {
             if (!filter(internalName)) continue
 
-            val amount = itemProfit.totalAmount
-            val pricePer = if (internalName == SKYBLOCK_COIN) 1.0 else data.getCustomPricePer(internalName, this)
-            val price = (pricePer * amount).toLong()
-            val hidden = itemProfit.hidden
+            val price = getPrice(data, internalName, itemProfit)
 
-            if (isInventoryOpen() || !hidden) {
+            if (isInventoryOpen() || !itemProfit.hidden) {
                 items[internalName] = price
             }
-            if (!hidden || !itemTrackerConfig.excludeHiddenItemsInPrice) {
+            if (countsInPrice(itemProfit)) {
                 profit += price
             }
         }
 
         val table = mutableMapOf<List<Renderable>, String>()
 
-        for ([internalName, price] in items.sortedDesc()) {
+        for ([internalName, price] in items.entries.sortedByDescending { sortKey(it.value) }) {
             val itemProfit = dataItems[internalName] ?: error("Item not found for $internalName")
 
             val amount = itemProfit.totalAmount
@@ -181,14 +181,14 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
 
             val hidden = itemProfit.hidden
             val priceFormat = price.formatCoin(gray = hidden)
-            val newDrop = itemProfit.lastTimeUpdated.passedSince() < 10.seconds && itemTrackerConfig.showRecentDrops
-            val numberColor = if (newDrop) "§a§l" else "§7"
+            val newDrop = isRecentDrop(itemProfit)
+            val style = getRowStyle.invoke(internalName, itemProfit)
 
             val formattedName = cleanName.removeColor(keepFormatting = true).replace("§r", "")
             val displayName = if (hidden) "§8§m$formattedName" else cleanName
 
             val loreText = getLoreList.invoke(internalName, itemProfit)
-            val lore: List<String> = buildLore(loreText, hidden, newDrop, internalName)
+            val lore: List<String> = buildLore(loreText, hidden, newDrop, internalName, style)
 
             // TODO add row abstraction to api, with common click+hover behaviour
             fun string(string: String): Renderable = if (isInventoryOpen()) Renderable.clickable(
@@ -212,7 +212,9 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
             }
 
             row[TextPart.TOTAL_PRICE] = string(" $priceFormat")
-            row[TextPart.AMOUNT] = string(" $numberColor${displayAmount.addSeparators()}x")
+            val numberColor = if (!newDrop) "§7" else if (style.lostRecently) "§c§l" else "§a§l"
+            val amountString = style.amountText ?: "$numberColor${displayAmount.addSeparators()}x"
+            row[TextPart.AMOUNT] = string(" $amountString")
 
             val line = itemTrackerConfig.textOrder.get().mapNotNull { row[it] }
             table[line] = cleanName
@@ -236,27 +238,51 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
         return profit
     }
 
+    /** What [items] are worth, counted like the profit [drawItems] returns, without drawing them. */
+    fun getTotalPrice(data: Data, items: Map<NeuInternalName, ItemTrackerData.TrackedItem>): Double =
+        items.entries.filter { countsInPrice(it.value) }.sumOf { [internalName, item] -> getPrice(data, internalName, item).toDouble() }
+
+    private fun getPrice(data: Data, internalName: NeuInternalName, item: ItemTrackerData.TrackedItem): Long {
+        val pricePer = if (internalName == SKYBLOCK_COIN) 1.0 else data.getCustomPricePer(internalName, this)
+        return (pricePer * item.totalAmount).toLong()
+    }
+
+    private fun countsInPrice(item: ItemTrackerData.TrackedItem) = !item.hidden || !itemTrackerConfig.excludeHiddenItemsInPrice
+
+    fun isRecentDrop(item: ItemTrackerData.TrackedItem) =
+        item.lastTimeUpdated.passedSince() < 10.seconds && itemTrackerConfig.showRecentDrops
+
+    /**
+     * @param amountText Replaces the text of the amount column, e.g. to show two numbers.
+     * @param lostRecently Whether the last change of the item was a loss.
+     * @param editable Whether `/shedittracker` can change the item, for the hint in the hover text.
+     */
+    class RowStyle(val amountText: String? = null, val lostRecently: Boolean = false, val editable: Boolean = true)
+
     private fun buildLore(
         loreFormat: List<String>,
         hidden: Boolean,
         newDrop: Boolean,
         internalName: NeuInternalName,
+        style: RowStyle,
     ) = buildList {
         add(internalName.repoItemName)
         add("")
         addAll(loreFormat)
         add("")
         if (newDrop) {
-            add("§aYou obtained this item recently.")
+            add(if (style.lostRecently) "§cYou lost this item recently." else "§aYou obtained this item recently.")
             add("")
         }
         add("§eClick to " + (if (hidden) "show" else "hide") + "!")
         add("§eControl + Click to remove this item!")
 
-        add("")
-        add("§7Use §e/shedittracker ${internalName.readableInternalName} <amount>")
-        add("§7to edit the number.")
-        add("§7Use negative numbers to remove items.")
+        if (style.editable) {
+            add("")
+            add("§7Use §e/shedittracker ${internalName.readableInternalName} <amount>")
+            add("§7to edit the number.")
+            add("§7Use negative numbers to remove items.")
+        }
 
         if (SkyBlockUtils.debug) {
             add("")
