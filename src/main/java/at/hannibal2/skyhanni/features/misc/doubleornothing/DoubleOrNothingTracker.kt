@@ -130,11 +130,10 @@ object DoubleOrNothingTracker {
             tracker.modify { if (roll.doubled) it.timesDoubled++ else it.timesDeleted++ }
             val internalName = roll.internalName ?: return@map null
             val coins = rollValue(internalName, roll.amount)
-            if (roll.doubled) {
-                // No chat message, the drop is already in chat.
-                tracker.addItem(internalName, roll.amount, command = false, message = false)
-            } else {
-                tracker.modify { it.addDeletedItem(internalName, roll.amount) }
+            // Without the item warnings of tracker.addItem: the tracker that counts the drop itself already shows them.
+            tracker.modify {
+                if (roll.doubled) it.addItem(internalName, roll.amount, command = false)
+                else it.addDeletedItem(internalName, roll.amount)
             }
             coins
         }

@@ -46,7 +46,7 @@ class DoubleOrNothingTrackerConfig {
     @Expose
     @ConfigOption(name = "Hide Roll Messages", desc = "Hide JACKPOT/WOMP WOMP messages below the minimum price.")
     @ConfigEditorBoolean
-    var hideRollMessages: Boolean = true
+    var hideRollMessages: Boolean = false
 
     @Expose
     @ConfigOption(name = "Minimum Price", desc = "Roll messages for drops below this price are hidden.")
