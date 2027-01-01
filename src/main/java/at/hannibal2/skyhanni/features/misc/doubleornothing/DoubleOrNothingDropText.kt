@@ -4,8 +4,13 @@ import at.hannibal2.skyhanni.skyhannimodule.SkyHanniModule
 import at.hannibal2.skyhanni.utils.ItemUtils
 import at.hannibal2.skyhanni.utils.NumberUtil.addSeparators
 import at.hannibal2.skyhanni.utils.NumberUtil.formatInt
+import at.hannibal2.skyhanni.utils.RegexUtils.findAll
+import at.hannibal2.skyhanni.utils.RegexUtils.findMatcher
+import at.hannibal2.skyhanni.utils.RegexUtils.groupOrNull
 import at.hannibal2.skyhanni.utils.RegexUtils.matchMatcher
+import at.hannibal2.skyhanni.utils.RegexUtils.replace
 import at.hannibal2.skyhanni.utils.repopatterns.RepoPattern
+import java.util.regex.Matcher
 
 @SkyHanniModule
 object DoubleOrNothingDropText {
@@ -46,28 +51,38 @@ object DoubleOrNothingDropText {
      * REGEX-FAIL: §r§9Golden Tooth
      */
     private val amountPattern by patternGroup.pattern("amount", "(?<!§)(?<amount>\\d[\\d,]*)x ")
-    private val formatCode = Regex("§[0-9a-fA-Fr]")
 
-    /** The last color code before [name], e.g. the rarity color of a pet name. */
-    fun colorBefore(formatted: String, name: String): Char? =
-        formatted.substringBefore(name, missingDelimiterValue = "")
-            .windowed(2).lastOrNull { it[0] == '§' && it[1] in "0123456789abcdef" }?.get(1)
+    /**
+     * REGEX-TEST: §9
+     * REGEX-TEST: §r
+     * REGEX-FAIL: §l
+     */
+    private val colorCodePattern by patternGroup.pattern("colorcode", "§[0-9a-fA-Fr]")
+
+    /**
+     * REGEX-TEST: §r§7[Lvl 1] §r§fHound§r§e!
+     * REGEX-TEST: [Lvl 1] Hound!
+     */
+    private val petColorPattern by patternGroup.pattern("petcolor", "\\[Lvl \\d+] (?:§[lmnor])*(?:§(?<color>[0-9a-f]))?")
+
+    /** The color of each pet name in [formatted], in order. It is the color of the pet's rarity. */
+    fun petColors(formatted: String): List<Char?> = buildList {
+        petColorPattern.findAll(formatted) { add(groupOrNull("color")?.first()) }
+    }
 
     fun rewrite(formatted: String, doubled: Boolean): String? {
-        val matcher = itemPartPattern.matcher(formatted).takeIf { it.find() }
-            ?: plainItemPartPattern.matcher(formatted).takeIf { it.find() }
-            ?: return null
-        val text = matcher.group("item")
-        val match = amountPattern.matcher(text).takeIf { it.find() }
-        val head = match?.let { text.substring(0, it.start()) } ?: "§8"
-        val oldAmount = match?.group("amount") ?: "1"
-        val name = match?.let { text.substring(it.end()) } ?: text
-        val newText = if (doubled) {
-            "$head${oldAmount}x → §a${(oldAmount.formatInt() * 2).addSeparators()}x $name"
-        } else {
-            "$head${oldAmount}x → §c0x " + name.withStrikethrough()
-        }
-        return formatted.replaceRange(matcher.start("item"), matcher.end("item"), newText)
+        fun Matcher.withResult() = formatted.replaceRange(start("item"), end("item"), resultText(group("item"), doubled))
+        return itemPartPattern.findMatcher(formatted) { withResult() } ?: plainItemPartPattern.findMatcher(formatted) { withResult() }
+    }
+
+    private fun resultText(item: String, doubled: Boolean): String {
+        fun build(head: String, amount: String, name: String) =
+            if (doubled) "$head${amount}x → §a${(amount.formatInt() * 2).addSeparators()}x $name"
+            else "$head${amount}x → §c0x " + name.withStrikethrough()
+
+        return amountPattern.findMatcher(item) {
+            build(item.substring(0, start()), group("amount"), item.substring(end()))
+        } ?: build("§8", "1", item)
     }
 
     fun rewriteSummaryLine(formatted: String, before: Int, after: Int): String? =
@@ -100,9 +115,9 @@ object DoubleOrNothingDropText {
     // Gemstones may start with a symbol ("☠ Fine Onyx Gemstone") on one side only.
     fun withoutSymbol(name: String) = name.trimStart { !it.isLetterOrDigit() }.trim()
 
-    // The roll says "Enchanted Book (Critical VI)", the drop message only "Critical VI".
-    fun comparableName(name: String) = withoutSymbol(ItemUtils.readBookTypeStrippedColor(name) ?: name)
+    // The roll says "Enchanted Book (Critical VI)", the drop message only "Critical VI". Pets can come without "Pet".
+    fun comparableName(name: String) = withoutSymbol(ItemUtils.readBookTypeStrippedColor(name) ?: name).removeSuffix(" Pet")
 
     // A color code ends the strikethrough, so it is set again after each one. §r keeps it off the space after the name.
-    private fun String.withStrikethrough() = "§m" + replace(formatCode) { it.value + "§m" } + "§r"
+    private fun String.withStrikethrough() = "§m" + colorCodePattern.replace(this) { group() + "§m" } + "§r"
 }

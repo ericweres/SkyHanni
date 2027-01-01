@@ -3,12 +3,9 @@ package at.hannibal2.skyhanni.features.misc.doubleornothing
 import at.hannibal2.skyhanni.api.event.HandleEvent
 import at.hannibal2.skyhanni.data.ChatManager
 import at.hannibal2.skyhanni.events.chat.SkyHanniChatEvent
-import at.hannibal2.skyhanni.events.minecraft.SkyHanniTickEvent
-import at.hannibal2.skyhanni.events.minecraft.WorldChangeEvent
 import at.hannibal2.skyhanni.skyhannimodule.SkyHanniModule
 import at.hannibal2.skyhanni.utils.ChatUtils
 import at.hannibal2.skyhanni.utils.ChatUtils.passedSinceSent
-import at.hannibal2.skyhanni.utils.ChatUtils.skyhanniCreated
 import at.hannibal2.skyhanni.utils.DelayedRun
 import at.hannibal2.skyhanni.utils.ItemUtils.repoItemName
 import at.hannibal2.skyhanni.utils.NumberUtil.formatInt
@@ -18,12 +15,10 @@ import at.hannibal2.skyhanni.utils.RegexUtils.matches
 import at.hannibal2.skyhanni.utils.SimpleTimeMark
 import at.hannibal2.skyhanni.utils.StringUtils.removeColor
 import at.hannibal2.skyhanni.utils.chat.TextHelper.asComponent
-import at.hannibal2.skyhanni.utils.compat.MinecraftCompat
+import at.hannibal2.skyhanni.utils.compat.addChatMessageImmediately
 import at.hannibal2.skyhanni.utils.compat.formattedTextCompat
 import at.hannibal2.skyhanni.utils.repopatterns.RepoPattern
 import net.minecraft.client.multiplayer.chat.GuiMessage
-import net.minecraft.client.multiplayer.chat.GuiMessageSource
-import net.minecraft.client.multiplayer.chat.GuiMessageTag
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -40,11 +35,16 @@ object DoubleOrNothingMessages {
      * REGEX-TEST: RARE DROP! Hound Pet (+173 Magic Find)
      * REGEX-TEST: CRAZY RARE DROP! (Critical VI) (+143 Magic Find)
      * REGEX-TEST: RARE REWARD! Fuming Potato Book
+     * REGEX-TEST: RARE REWARD! Enchanted Book (Soul Eater I)
+     * REGEX-TEST: RARE DROP! Enchanted Book (+208 ✯ Magic Find)
+     * REGEX-TEST: PET DROP! Baby Yeti (+168 ✯ Magic Find)
+     * REGEX-TEST: PET DROP! EPIC Baby Yeti (+168 ✯ Magic Find)
      * REGEX-FAIL: Guild > [MVP+] Someone: RARE DROP! (Golden Tooth)
      */
     private val dropPattern by patternGroup.pattern(
         "drop",
-        "^(?:[A-Z]+ )+(?<type>DROP|REWARD)! \\(?(?:(?<amount>[\\d,]+)x )?(?<item>.+?)\\)?(?: \\(\\+.*\\))?$",
+        "^(?:[A-Z]+ )+(?<type>DROP|REWARD)! (?:(?:(?:UN)?COMMON|RARE|EPIC|LEGENDARY|MYTHIC) )?" +
+            "\\(?(?:(?<amount>[\\d,]+)x )?(?<item>(?:[^()]|\\([^()]*\\))+?)\\)?(?: \\(\\+.*\\))?$",
     )
 
     /**
@@ -121,9 +121,12 @@ object DoubleOrNothingMessages {
         return isDropOf(text, roll)
     }
 
-    private fun isDropOf(text: String, roll: DoubleOrNothingRoll): Boolean = dropPattern.matchMatcher(text) {
+    internal fun isDropOf(text: String, roll: DoubleOrNothingRoll): Boolean = dropPattern.matchMatcher(text) {
         val amount = groupOrNull("amount")?.formatInt() ?: 1
-        amount == roll.amount && group("item").normalized() == roll.name.normalized()
+        val item = group("item")
+        // Some book drops do not name the enchant.
+        val sameItem = item.normalized() == roll.name.normalized() || (item == "Enchanted Book" && roll.name.startsWith("$item ("))
+        amount == roll.amount && sameItem
     } ?: false
 
     // Some rewards, like Fuming Potato Books from dungeon chests, are announced after their roll.
@@ -187,14 +190,9 @@ object DoubleOrNothingMessages {
         if (summaryEndPattern.matches(message)) addMissingAbove()
     }
 
-    // One message per line: the chat indents the lines of a message with line breaks. Added right away instead of
-    // queued like ChatUtils.chat, so they end up above the line this event is about.
+    // One message per line: the chat indents the lines of a message with line breaks.
     private fun addMissingAbove() {
-        for (line in results()) {
-            val component = "    $line".asComponent()
-            component.skyhanniCreated = true
-            MinecraftCompat.hud.chat.addMessage(component, null, GuiMessageSource.SYSTEM_CLIENT, GuiMessageTag.system())
-        }
+        for (line in results()) addChatMessageImmediately("    $line".asComponent())
         pending.clear()
     }
 
@@ -212,7 +210,7 @@ object DoubleOrNothingMessages {
     }
 
     @HandleEvent
-    private fun onTick(event: SkyHanniTickEvent) {
+    private fun onTick() {
         claimedDrops.clear()
         markedRewards.removeIf { it.time.passedSince() > 1.seconds }
         if (inSummary) {
@@ -224,7 +222,7 @@ object DoubleOrNothingMessages {
     }
 
     @HandleEvent
-    private fun onWorldChange(event: WorldChangeEvent) {
+    private fun onWorldChange() {
         reset()
     }
 

@@ -148,13 +148,8 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
             if (internalName == SKYBLOCK_COIN) data.getCoinDescription(item)
             else data.getDescription(item)
         },
-        /**
-         * Draws amounts and prices with a minus, for lists of lost items, and leaves out the `/shedittracker` hint.
-         * The returned value stays positive.
-         */
-        showAsLoss: Boolean = false,
-        /** Replaces the amount column text, e.g. to show two numbers. */
-        amountText: ((NeuInternalName, ItemTrackerData.TrackedItem) -> String)? = null,
+        /** Changes how a row looks, for trackers whose items can also be lost. */
+        getRowStyle: (NeuInternalName, ItemTrackerData.TrackedItem) -> RowStyle = { _, _ -> RowStyle() },
         /** What the rows are sorted by, highest first. E.g. the size of the value, for a list with gains and losses. */
         sortKey: (Long) -> Long = { it },
     ): Double {
@@ -185,14 +180,15 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
             val cleanName = internalName.getCleanName(dataItems, getCoinName)
 
             val hidden = itemProfit.hidden
-            val priceFormat = (if (showAsLoss) -price else price).formatCoin(gray = hidden)
-            val newDrop = itemProfit.lastTimeUpdated.passedSince() < 10.seconds && itemTrackerConfig.showRecentDrops
+            val priceFormat = price.formatCoin(gray = hidden)
+            val newDrop = isRecentDrop(itemProfit)
+            val style = getRowStyle.invoke(internalName, itemProfit)
 
             val formattedName = cleanName.removeColor(keepFormatting = true).replace("§r", "")
             val displayName = if (hidden) "§8§m$formattedName" else cleanName
 
             val loreText = getLoreList.invoke(internalName, itemProfit)
-            val lore: List<String> = buildLore(loreText, hidden, newDrop, internalName, showAsLoss)
+            val lore: List<String> = buildLore(loreText, hidden, newDrop, internalName, style)
 
             // TODO add row abstraction to api, with common click+hover behaviour
             fun string(string: String): Renderable = if (isInventoryOpen()) Renderable.clickable(
@@ -216,7 +212,7 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
             }
 
             row[TextPart.TOTAL_PRICE] = string(" $priceFormat")
-            val amountString = amountText?.invoke(internalName, itemProfit) ?: formatAmount(displayAmount, newDrop, showAsLoss)
+            val amountString = style.amountText ?: formatAmount(displayAmount, newDrop, style.lostRecently)
             row[TextPart.AMOUNT] = string(" $amountString")
 
             val line = itemTrackerConfig.textOrder.get().mapNotNull { row[it] }
@@ -252,14 +248,23 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
 
     private fun countsInPrice(item: ItemTrackerData.TrackedItem) = !item.hidden || !itemTrackerConfig.excludeHiddenItemsInPrice
 
-    private fun formatAmount(amount: Long, newDrop: Boolean, showAsLoss: Boolean): String {
+    fun isRecentDrop(item: ItemTrackerData.TrackedItem) =
+        item.lastTimeUpdated.passedSince() < 10.seconds && itemTrackerConfig.showRecentDrops
+
+    /**
+     * @param amountText Replaces the text of the amount column, e.g. to show two numbers.
+     * @param lostRecently Whether the last change of the item was a loss.
+     * @param editable Whether `/shedittracker` can change the item, for the hint in the hover text.
+     */
+    class RowStyle(val amountText: String? = null, val lostRecently: Boolean = false, val editable: Boolean = true)
+
+    private fun formatAmount(amount: Long, newDrop: Boolean, lostRecently: Boolean): String {
         val color = when {
             !newDrop -> "§7"
-            showAsLoss -> "§c§l"
+            lostRecently -> "§c§l"
             else -> "§a§l"
         }
-        val sign = if (showAsLoss) "-" else ""
-        return "$color$sign${amount.addSeparators()}x"
+        return "$color${amount.addSeparators()}x"
     }
 
     private fun buildLore(
@@ -267,20 +272,20 @@ SkyHanniItemTracker<Data : ItemTrackerData<*>>(
         hidden: Boolean,
         newDrop: Boolean,
         internalName: NeuInternalName,
-        showAsLoss: Boolean,
+        style: RowStyle,
     ) = buildList {
         add(internalName.repoItemName)
         add("")
         addAll(loreFormat)
         add("")
         if (newDrop) {
-            add(if (showAsLoss) "§cYou lost this item recently." else "§aYou obtained this item recently.")
+            add(if (style.lostRecently) "§cYou lost this item recently." else "§aYou obtained this item recently.")
             add("")
         }
         add("§eClick to " + (if (hidden) "show" else "hide") + "!")
         add("§eControl + Click to remove this item!")
 
-        if (!showAsLoss) {
+        if (style.editable) {
             add("")
             add("§7Use §e/shedittracker ${internalName.readableInternalName} <amount>")
             add("§7to edit the number.")

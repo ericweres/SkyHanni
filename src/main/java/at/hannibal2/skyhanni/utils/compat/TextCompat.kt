@@ -262,6 +262,12 @@ fun addChatMessageToChat(message: Component, bypassSelfMessages: Boolean = false
     }
 }
 
+/** Adds the message right away and not on the next tick, so it ends up above a message that is just being received. */
+fun addChatMessageImmediately(message: Component) {
+    message.skyhanniCreated = true
+    MinecraftCompat.hud.chat.addMessage(message, null, GuiMessageSource.SYSTEM_CLIENT, GuiMessageTag.system())
+}
+
 fun addDeletableMessageToChat(component: Component, id: Int, bypassSelfMessages: Boolean = false) {
     if (!bypassSelfMessages) component.skyhanniCreated = true
     DelayedRun.runOrNextTick {
